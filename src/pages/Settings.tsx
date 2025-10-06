@@ -19,6 +19,8 @@ const Settings = () => {
     toRespond: "To Respond",
     toReview: "To Review"
   });
+  const [isEditingFolders, setIsEditingFolders] = useState(false);
+  const [tempFolderMappings, setTempFolderMappings] = useState(folderMappings);
 
   const handleConnect = (service: string) => {
     alert(`🔌 Connect ${service}\n\n(In production, this would open OAuth flow to connect your ${service} account)`);
@@ -38,8 +40,20 @@ const Settings = () => {
     alert(`✅ Business context saved!\n\n(In production, this would save your preferences to help the AI make better recommendations)`);
   };
 
+  const handleEditFolders = () => {
+    setTempFolderMappings(folderMappings);
+    setIsEditingFolders(true);
+  };
+
   const handleSaveFolderMappings = () => {
+    setFolderMappings(tempFolderMappings);
+    setIsEditingFolders(false);
     alert(`✅ Email folder mappings saved!\n\n(In production, this would save your custom folder names)`);
+  };
+
+  const handleCancelFolderEdit = () => {
+    setTempFolderMappings(folderMappings);
+    setIsEditingFolders(false);
   };
 
   return (
@@ -192,79 +206,151 @@ const Settings = () => {
 
         {/* Email Folder Mapping */}
         <div className="mb-8">
-          <h2 className="text-2xl font-semibold text-foreground mb-2">
-            Email Folder Mapping
-          </h2>
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-2xl font-semibold text-foreground">
+              Email Folder Mapping
+            </h2>
+            {!isEditingFolders && (
+              <Button
+                variant="outline"
+                onClick={handleEditFolders}
+              >
+                Edit
+              </Button>
+            )}
+          </div>
           <p className="text-muted-foreground mb-4">
             <strong>Customize your email folder names</strong>
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="p-6">
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <Mail className="w-5 h-5 text-secondary" />
-                  <Label htmlFor="waitingResponse" className="font-semibold text-foreground">
-                    Waiting for Response
-                  </Label>
+          
+          {!isEditingFolders ? (
+            // Read-only view
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card className="p-6">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-5 h-5 text-secondary" />
+                    <Label className="font-semibold text-foreground">
+                      Waiting for Response
+                    </Label>
+                  </div>
+                  <p className="text-lg text-foreground">{folderMappings.waitingResponse}</p>
+                  <p className="text-sm text-muted-foreground">
+                    Emails you've sent that are awaiting a reply
+                  </p>
                 </div>
-                <Input
-                  id="waitingResponse"
-                  value={folderMappings.waitingResponse}
-                  onChange={(e) => setFolderMappings({ ...folderMappings, waitingResponse: e.target.value })}
-                  placeholder="e.g., Waiting Response"
-                />
-                <p className="text-sm text-muted-foreground">
-                  Emails you've sent that are awaiting a reply
-                </p>
-              </div>
-            </Card>
+              </Card>
 
-            <Card className="p-6">
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <Mail className="w-5 h-5 text-primary" />
-                  <Label htmlFor="toRespond" className="font-semibold text-foreground">
-                    Need to Respond
-                  </Label>
+              <Card className="p-6">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-5 h-5 text-primary" />
+                    <Label className="font-semibold text-foreground">
+                      Need to Respond
+                    </Label>
+                  </div>
+                  <p className="text-lg text-foreground">{folderMappings.toRespond}</p>
+                  <p className="text-sm text-muted-foreground">
+                    Emails requiring your action or reply
+                  </p>
                 </div>
-                <Input
-                  id="toRespond"
-                  value={folderMappings.toRespond}
-                  onChange={(e) => setFolderMappings({ ...folderMappings, toRespond: e.target.value })}
-                  placeholder="e.g., To Respond"
-                />
-                <p className="text-sm text-muted-foreground">
-                  Emails requiring your action or reply
-                </p>
-              </div>
-            </Card>
+              </Card>
 
-            <Card className="p-6">
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <Mail className="w-5 h-5 text-accent" />
-                  <Label htmlFor="toReview" className="font-semibold text-foreground">
-                    Need to Review/File
-                  </Label>
+              <Card className="p-6">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-5 h-5 text-accent" />
+                    <Label className="font-semibold text-foreground">
+                      Need to Review/File
+                    </Label>
+                  </div>
+                  <p className="text-lg text-foreground">{folderMappings.toReview}</p>
+                  <p className="text-sm text-muted-foreground">
+                    FYI emails or items to file for reference
+                  </p>
                 </div>
-                <Input
-                  id="toReview"
-                  value={folderMappings.toReview}
-                  onChange={(e) => setFolderMappings({ ...folderMappings, toReview: e.target.value })}
-                  placeholder="e.g., To Review"
-                />
-                <p className="text-sm text-muted-foreground">
-                  FYI emails or items to file for reference
-                </p>
+              </Card>
+            </div>
+          ) : (
+            // Edit mode
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <Card className="p-6">
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-5 h-5 text-secondary" />
+                      <Label htmlFor="waitingResponse" className="font-semibold text-foreground">
+                        Waiting for Response
+                      </Label>
+                    </div>
+                    <Input
+                      id="waitingResponse"
+                      value={tempFolderMappings.waitingResponse}
+                      onChange={(e) => setTempFolderMappings({ ...tempFolderMappings, waitingResponse: e.target.value })}
+                      placeholder="e.g., Waiting Response"
+                    />
+                    <p className="text-sm text-muted-foreground">
+                      Emails you've sent that are awaiting a reply
+                    </p>
+                  </div>
+                </Card>
+
+                <Card className="p-6">
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-5 h-5 text-primary" />
+                      <Label htmlFor="toRespond" className="font-semibold text-foreground">
+                        Need to Respond
+                      </Label>
+                    </div>
+                    <Input
+                      id="toRespond"
+                      value={tempFolderMappings.toRespond}
+                      onChange={(e) => setTempFolderMappings({ ...tempFolderMappings, toRespond: e.target.value })}
+                      placeholder="e.g., To Respond"
+                    />
+                    <p className="text-sm text-muted-foreground">
+                      Emails requiring your action or reply
+                    </p>
+                  </div>
+                </Card>
+
+                <Card className="p-6">
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-5 h-5 text-accent" />
+                      <Label htmlFor="toReview" className="font-semibold text-foreground">
+                        Need to Review/File
+                      </Label>
+                    </div>
+                    <Input
+                      id="toReview"
+                      value={tempFolderMappings.toReview}
+                      onChange={(e) => setTempFolderMappings({ ...tempFolderMappings, toReview: e.target.value })}
+                      placeholder="e.g., To Review"
+                    />
+                    <p className="text-sm text-muted-foreground">
+                      FYI emails or items to file for reference
+                    </p>
+                  </div>
+                </Card>
               </div>
-            </Card>
-          </div>
-          <Button
-            className="mt-4 bg-primary hover:bg-primary/90"
-            onClick={handleSaveFolderMappings}
-          >
-            Save Folder Mappings
-          </Button>
+              <div className="flex gap-3 mt-4">
+                <Button
+                  className="bg-primary hover:bg-primary/90"
+                  onClick={handleSaveFolderMappings}
+                >
+                  Save Folder Mappings
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleCancelFolderEdit}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Storage Info */}
