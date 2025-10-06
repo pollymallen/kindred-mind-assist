@@ -1,0 +1,244 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Mail, Calendar, CheckSquare, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+const Settings = () => {
+  const navigate = useNavigate();
+  const [emailConnected, setEmailConnected] = useState(false);
+  const [calendarConnected, setCalendarConnected] = useState(false);
+  const [tasksConnected, setTasksConnected] = useState(false);
+  const [businessContext, setBusinessContext] = useState("");
+
+  const handleConnect = (service: string) => {
+    alert(`🔌 Connect ${service}\n\n(In production, this would open OAuth flow to connect your ${service} account)`);
+    if (service === "Email") setEmailConnected(true);
+    if (service === "Calendar") setCalendarConnected(true);
+    if (service === "Tasks") setTasksConnected(true);
+  };
+
+  const handleDisconnect = (service: string) => {
+    alert(`❌ Disconnect ${service}\n\n(In production, this would revoke access to your ${service} account)`);
+    if (service === "Email") setEmailConnected(false);
+    if (service === "Calendar") setCalendarConnected(false);
+    if (service === "Tasks") setTasksConnected(false);
+  };
+
+  const handleSaveContext = () => {
+    alert(`✅ Business context saved!\n\n(In production, this would save your preferences to help the AI make better recommendations)`);
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="max-w-5xl mx-auto p-4 md:p-6 lg:p-8">
+        {/* Header */}
+        <div className="flex items-center gap-4 mb-6">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => navigate("/dashboard")}
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <div>
+            <h1 className="text-3xl md:text-4xl font-bold text-foreground">
+              Settings
+            </h1>
+            <p className="text-muted-foreground">
+              Manage your integrations and preferences
+            </p>
+          </div>
+        </div>
+
+        {/* Integrations */}
+        <div className="mb-8">
+          <h2 className="text-2xl font-semibold text-foreground mb-4">
+            Integrations
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Email */}
+            <Card className="p-6">
+              <div className="flex flex-col items-center text-center space-y-4">
+                <div className="w-16 h-16 rounded-full bg-secondary-light flex items-center justify-center">
+                  <Mail className="w-8 h-8 text-secondary" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-foreground mb-1">Email</h3>
+                  <p className="text-sm text-muted-foreground">
+                    {emailConnected ? "Connected" : "Not connected"}
+                  </p>
+                </div>
+                <Button
+                  variant={emailConnected ? "outline" : "default"}
+                  className={!emailConnected ? "bg-secondary hover:bg-secondary/90" : ""}
+                  onClick={() => emailConnected ? handleDisconnect("Email") : handleConnect("Email")}
+                >
+                  {emailConnected ? "Disconnect" : "Connect"}
+                </Button>
+              </div>
+            </Card>
+
+            {/* Calendar */}
+            <Card className="p-6">
+              <div className="flex flex-col items-center text-center space-y-4">
+                <div className="w-16 h-16 rounded-full bg-primary-light flex items-center justify-center">
+                  <Calendar className="w-8 h-8 text-primary" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-foreground mb-1">Calendar</h3>
+                  <p className="text-sm text-muted-foreground">
+                    {calendarConnected ? "Connected" : "Not connected"}
+                  </p>
+                </div>
+                <Button
+                  variant={calendarConnected ? "outline" : "default"}
+                  className={!calendarConnected ? "bg-primary hover:bg-primary/90" : ""}
+                  onClick={() => calendarConnected ? handleDisconnect("Calendar") : handleConnect("Calendar")}
+                >
+                  {calendarConnected ? "Disconnect" : "Connect"}
+                </Button>
+              </div>
+            </Card>
+
+            {/* Tasks */}
+            <Card className="p-6">
+              <div className="flex flex-col items-center text-center space-y-4">
+                <div className="w-16 h-16 rounded-full bg-success-light flex items-center justify-center">
+                  <CheckSquare className="w-8 h-8 text-success" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-foreground mb-1">Task Manager</h3>
+                  <p className="text-sm text-muted-foreground">
+                    {tasksConnected ? "Connected" : "Not connected"}
+                  </p>
+                </div>
+                <Button
+                  variant={tasksConnected ? "outline" : "default"}
+                  className={!tasksConnected ? "bg-success hover:bg-success/90" : ""}
+                  onClick={() => tasksConnected ? handleDisconnect("Tasks") : handleConnect("Tasks")}
+                >
+                  {tasksConnected ? "Disconnect" : "Connect"}
+                </Button>
+              </div>
+            </Card>
+          </div>
+        </div>
+
+        {/* Business Context */}
+        <div className="mb-8">
+          <h2 className="text-2xl font-semibold text-foreground mb-2">
+            Business Context & Communication Preferences
+          </h2>
+          <p className="text-muted-foreground mb-4">
+            <strong>What should your AI assistant know about how you work?</strong>
+          </p>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Textarea */}
+            <div className="lg:col-span-2">
+              <Textarea
+                value={businessContext}
+                onChange={(e) => setBusinessContext(e.target.value)}
+                placeholder="Tell your AI assistant about your work style, priorities, and preferences..."
+                className="min-h-96 resize-y"
+              />
+              <Button
+                className="mt-4 bg-primary hover:bg-primary/90"
+                onClick={handleSaveContext}
+              >
+                Save Preferences
+              </Button>
+            </div>
+
+            {/* Prompts */}
+            <Card className="p-6 bg-secondary-light border-secondary">
+              <h3 className="font-semibold text-foreground mb-3">
+                Starter Prompts
+              </h3>
+              <div className="space-y-3 text-sm text-foreground">
+                <p>
+                  <strong>Redirects:</strong> "For X topics, redirect to [person/team]"
+                </p>
+                <p>
+                  <strong>Scheduling:</strong> "Best meeting times are... Avoid meetings on..."
+                </p>
+                <p>
+                  <strong>Email sign-off:</strong> "Always use [signature style]"
+                </p>
+                <p>
+                  <strong>Tone & style:</strong> "Keep emails brief and friendly" or "Formal and detailed"
+                </p>
+                <p className="text-muted-foreground italic">
+                  Example: "I'm a startup founder. Keep emails concise. No meetings before 10am or after 4pm on Fridays. Redirect HR questions to Sarah. Always decline cold sales pitches politely."
+                </p>
+              </div>
+            </Card>
+          </div>
+        </div>
+
+        {/* Email Folder Mapping */}
+        <div className="mb-8">
+          <h2 className="text-2xl font-semibold text-foreground mb-4">
+            Email Folder Mapping
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card className="p-6 bg-muted">
+              <div className="flex items-start gap-3">
+                <Mail className="w-5 h-5 text-muted-foreground mt-1" />
+                <div>
+                  <p className="font-semibold text-foreground mb-1">
+                    "Waiting Response" → Waiting for Response
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Emails you've sent that are awaiting a reply
+                  </p>
+                </div>
+              </div>
+            </Card>
+
+            <Card className="p-6 bg-muted">
+              <div className="flex items-start gap-3">
+                <Mail className="w-5 h-5 text-muted-foreground mt-1" />
+                <div>
+                  <p className="font-semibold text-foreground mb-1">
+                    "To Respond" → Need to Respond
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Emails requiring your action or reply
+                  </p>
+                </div>
+              </div>
+            </Card>
+
+            <Card className="p-6 bg-muted">
+              <div className="flex items-start gap-3">
+                <Mail className="w-5 h-5 text-muted-foreground mt-1" />
+                <div>
+                  <p className="font-semibold text-foreground mb-1">
+                    "To Review" → Need to Review/File
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    FYI emails or items to file for reference
+                  </p>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </div>
+
+        {/* Storage Info */}
+        <Alert className="bg-secondary-light border-secondary">
+          <Info className="h-4 w-4 text-secondary" />
+          <AlertDescription className="text-foreground">
+            Your settings and business context are stored securely and used only to personalize your AI assistant's recommendations.
+          </AlertDescription>
+        </Alert>
+      </div>
+    </div>
+  );
+};
+
+export default Settings;
