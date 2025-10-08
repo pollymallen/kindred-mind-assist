@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Settings, ArrowLeft, Send, X, Edit2, Check, Loader2, Info } from "lucide-react";
+import { Settings, ArrowLeft, Send, X, Edit2, Check, Loader2, Info, Tag, Forward, Calendar, CheckSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -249,6 +249,23 @@ const EmailQueue = () => {
     }
   };
 
+  const getActionButtonConfig = (action: string) => {
+    switch (action) {
+      case 'reply':
+        return { icon: Send, label: 'Send Reply', variant: 'default' as const };
+      case 'forward':
+        return { icon: Forward, label: 'Forward', variant: 'secondary' as const };
+      case 'label':
+        return { icon: Tag, label: 'Apply Labels', variant: 'secondary' as const };
+      case 'calendar':
+        return { icon: Calendar, label: 'Add to Calendar', variant: 'secondary' as const };
+      case 'task':
+        return { icon: CheckSquare, label: 'Create Task', variant: 'secondary' as const };
+      default:
+        return { icon: Send, label: 'Take Action', variant: 'default' as const };
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-4xl mx-auto p-4 md:p-6 lg:p-8">
@@ -348,78 +365,112 @@ const EmailQueue = () => {
                   )}
                 </div>
 
-                {/* AI Draft */}
+                {/* Content based on action type */}
                 <div className="p-6">
-                  <div className="flex justify-between items-center mb-3">
-                    <h3 className="font-semibold text-foreground flex items-center gap-2">
-                      AI Draft Reply
-                      {email.tone && (
-                        <Badge variant="outline" className="text-xs">
-                          {email.tone}
-                        </Badge>
-                      )}
-                    </h3>
-                    {editingId !== email.id && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleEdit(email.id, email.draft || "")}
-                      >
-                        <Edit2 className="h-4 w-4 mr-1" />
-                        Edit
-                      </Button>
-                    )}
-                  </div>
-
-                  {editingId === email.id ? (
-                    <div className="space-y-3">
-                      <Textarea
-                        value={editedDraft}
-                        onChange={(e) => setEditedDraft(e.target.value)}
-                        className="min-h-[150px] resize-y"
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => handleSaveEdit(email.id)}
-                        >
-                          <Check className="h-4 w-4 mr-1" />
-                          Save
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={handleCancelEdit}
-                        >
-                          Cancel
-                        </Button>
+                  {email.recommendation?.action === 'reply' && email.draft && (
+                    <>
+                      <div className="flex justify-between items-center mb-3">
+                        <h3 className="font-semibold text-foreground flex items-center gap-2">
+                          AI Draft Reply
+                          {email.tone && (
+                            <Badge variant="outline" className="text-xs">
+                              {email.tone}
+                            </Badge>
+                          )}
+                        </h3>
+                        {editingId !== email.id && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleEdit(email.id, email.draft || "")}
+                          >
+                            <Edit2 className="h-4 w-4 mr-1" />
+                            Edit
+                          </Button>
+                        )}
                       </div>
-                    </div>
-                  ) : (
-                    <div className="bg-secondary-light border border-secondary rounded-lg p-4 mb-4">
-                      <p className="text-foreground whitespace-pre-wrap">{email.draft}</p>
+
+                      {editingId === email.id ? (
+                        <div className="space-y-3 mb-4">
+                          <Textarea
+                            value={editedDraft}
+                            onChange={(e) => setEditedDraft(e.target.value)}
+                            className="min-h-[150px] resize-y"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => handleSaveEdit(email.id)}
+                            >
+                              <Check className="h-4 w-4 mr-1" />
+                              Save
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={handleCancelEdit}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bg-secondary-light border border-secondary rounded-lg p-4 mb-4">
+                          <p className="text-foreground whitespace-pre-wrap">{email.draft}</p>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {email.recommendation?.action === 'label' && (
+                    <div className="mb-4 p-4 bg-secondary-light border border-secondary rounded-lg">
+                      <p className="text-sm text-foreground mb-2">Suggested labels:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {email.recommendation.suggestedLabels?.map((label: string) => (
+                          <Badge key={label} variant="default">
+                            {label}
+                          </Badge>
+                        ))}
+                      </div>
                     </div>
                   )}
 
-                  {/* Actions */}
+                  {['forward', 'calendar', 'task'].includes(email.recommendation?.action || '') && (
+                    <div className="mb-4 p-4 bg-secondary-light border border-secondary rounded-lg">
+                      <p className="text-sm text-muted-foreground">
+                        {email.recommendation?.action === 'forward' && 'This email should be forwarded to someone else.'}
+                        {email.recommendation?.action === 'calendar' && 'This appears to be a meeting or event invitation.'}
+                        {email.recommendation?.action === 'task' && 'This email contains action items that should be tracked.'}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Action Buttons */}
                   <div className="flex gap-3 mt-4">
-                    <Button
-                      className="flex-1 bg-success hover:bg-success/90 text-success-foreground"
-                      onClick={() => handleSend(email)}
-                      disabled={sendingId === email.id || editingId === email.id}
-                    >
-                      {sendingId === email.id ? (
-                        <>
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          Sending...
-                        </>
-                      ) : (
-                        <>
-                          <Send className="h-4 w-4 mr-2" />
-                          Send Email
-                        </>
-                      )}
-                    </Button>
+                    {email.recommendation && (() => {
+                      const config = getActionButtonConfig(email.recommendation.action);
+                      const Icon = config.icon;
+                      return (
+                        <Button
+                          className="flex-1"
+                          variant={config.variant}
+                          onClick={() => handleSend(email)}
+                          disabled={sendingId === email.id || editingId === email.id}
+                        >
+                          {sendingId === email.id ? (
+                            <>
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              Processing...
+                            </>
+                          ) : (
+                            <>
+                              <Icon className="h-4 w-4 mr-2" />
+                              {config.label}
+                            </>
+                          )}
+                        </Button>
+                      );
+                    })()}
                     <Button
                       variant="outline"
                       onClick={() => handleSkip(email.id)}
