@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Mail, Calendar, CheckSquare, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -7,11 +7,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useToast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
 
 type ServiceName = "Email" | "Calendar" | "Tasks";
 
 const Settings = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { toast } = useToast();
   const [connections, setConnections] = useState<Record<ServiceName, boolean>>({
     Email: false,
     Calendar: false,
@@ -26,14 +30,77 @@ const Settings = () => {
   const [isEditingFolders, setIsEditingFolders] = useState(false);
   const [tempFolderMappings, setTempFolderMappings] = useState(folderMappings);
 
+  // Check session on mount and handle OAuth callback
+  useEffect(() => {
+    const checkSession = async () => {
+      try {
+        const data = await api.auth.getSession();
+        if (data.authenticated) {
+          setConnections(prev => ({ ...prev, Email: true }));
+        }
+      } catch (error) {
+        console.error('Failed to check session:', error);
+      }
+    };
+
+    checkSession();
+
+    // Handle OAuth callback
+    const authStatus = searchParams.get('auth');
+    if (authStatus === 'success') {
+      toast({
+        title: "Connected!",
+        description: "Successfully connected your Gmail account.",
+      });
+      setConnections(prev => ({ ...prev, Email: true }));
+      // Clean up URL
+      window.history.replaceState({}, '', '/settings');
+    } else if (authStatus === 'failed') {
+      toast({
+        title: "Connection Failed",
+        description: "Failed to connect your Gmail account. Please try again.",
+        variant: "destructive",
+      });
+      // Clean up URL
+      window.history.replaceState({}, '', '/settings');
+    }
+  }, [searchParams, toast]);
+
   const handleConnect = (service: ServiceName) => {
-    alert(`🔌 Connect ${service}\n\n(In production, this would open OAuth flow to connect your ${service} account)`);
-    setConnections(prev => ({ ...prev, [service]: true }));
+    if (service === 'Email') {
+      // Initiate real OAuth flow
+      api.auth.initiateGoogleOAuth();
+    } else {
+      // Other services not yet implemented
+      toast({
+        title: "Coming Soon",
+        description: `${service} integration is not yet available.`,
+      });
+    }
   };
 
-  const handleDisconnect = (service: ServiceName) => {
-    alert(`❌ Disconnect ${service}\n\n(In production, this would revoke access to your ${service} account)`);
-    setConnections(prev => ({ ...prev, [service]: false }));
+  const handleDisconnect = async (service: ServiceName) => {
+    if (service === 'Email') {
+      try {
+        await api.auth.logout();
+        setConnections(prev => ({ ...prev, Email: false }));
+        toast({
+          title: "Disconnected",
+          description: "Successfully disconnected your Gmail account.",
+        });
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: "Failed to disconnect. Please try again.",
+          variant: "destructive",
+        });
+      }
+    } else {
+      toast({
+        title: "Coming Soon",
+        description: `${service} integration is not yet available.`,
+      });
+    }
   };
 
   const handleSaveContext = () => {
