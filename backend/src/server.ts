@@ -6,6 +6,7 @@ import passport from './config/passport.js';
 import { initializeDatabase } from './config/database.js';
 import authRoutes from './routes/auth.js';
 import gmailRoutes from './routes/gmail.js';
+import aiRoutes from './routes/ai.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -54,6 +55,7 @@ app.get('/', (req, res) => {
 
 app.use('/auth', authRoutes);
 app.use('/api/gmail', gmailRoutes);
+app.use('/api/ai', aiRoutes);
 
 // Error handling
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {

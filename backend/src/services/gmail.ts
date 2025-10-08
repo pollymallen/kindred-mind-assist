@@ -124,6 +124,104 @@ export class GmailService {
       }
     });
   }
+
+  // Get user labels
+  async getLabels(userId: number) {
+    await this.setCredentials(userId);
+    const gmail = google.gmail({ version: 'v1', auth: this.oauth2Client });
+
+    const response = await gmail.users.labels.list({
+      userId: 'me'
+    });
+
+    return response.data.labels || [];
+  }
+
+  // Create label
+  async createLabel(userId: number, labelName: string) {
+    await this.setCredentials(userId);
+    const gmail = google.gmail({ version: 'v1', auth: this.oauth2Client });
+
+    const response = await gmail.users.labels.create({
+      userId: 'me',
+      requestBody: {
+        name: labelName,
+        labelListVisibility: 'labelShow',
+        messageListVisibility: 'show'
+      }
+    });
+
+    return response.data;
+  }
+
+  // Apply labels to email
+  async applyLabels(userId: number, messageId: string, labelIds: string[], removeFromInbox = false) {
+    await this.setCredentials(userId);
+    const gmail = google.gmail({ version: 'v1', auth: this.oauth2Client });
+
+    const removeLabelIds = removeFromInbox ? ['INBOX', 'UNREAD'] : ['UNREAD'];
+
+    await gmail.users.messages.modify({
+      userId: 'me',
+      id: messageId,
+      requestBody: {
+        addLabelIds: labelIds,
+        removeLabelIds
+      }
+    });
+  }
+
+  // Forward email
+  async forwardEmail(userId: number, messageId: string, to: string[], note?: string) {
+    await this.setCredentials(userId);
+    const gmail = google.gmail({ version: 'v1', auth: this.oauth2Client });
+
+    // Get original message
+    const msg = await gmail.users.messages.get({
+      userId: 'me',
+      id: messageId,
+      format: 'full'
+    });
+
+    const headers = msg.data.payload?.headers || [];
+    const getHeader = (name: string) =>
+      headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value || '';
+
+    const originalSubject = getHeader('subject');
+    const originalFrom = getHeader('from');
+    const originalBody = msg.data.snippet || '';
+
+    // Create forwarded email
+    const forwardedBody = note
+      ? `${note}\n\n---------- Forwarded message ---------\nFrom: ${originalFrom}\nSubject: ${originalSubject}\n\n${originalBody}`
+      : `---------- Forwarded message ---------\nFrom: ${originalFrom}\nSubject: ${originalSubject}\n\n${originalBody}`;
+
+    // Send to each recipient
+    const results = await Promise.all(
+      to.map((recipient) =>
+        this.sendEmail(userId, recipient, `Fwd: ${originalSubject}`, forwardedBody)
+      )
+    );
+
+    // Mark original as read
+    await this.markAsRead(userId, messageId);
+
+    return results;
+  }
+
+  // Skip email (mark as read, leave in inbox)
+  async skipEmail(userId: number, messageId: string) {
+    await this.setCredentials(userId);
+    const gmail = google.gmail({ version: 'v1', auth: this.oauth2Client });
+
+    await gmail.users.messages.modify({
+      userId: 'me',
+      id: messageId,
+      requestBody: {
+        removeLabelIds: ['UNREAD']
+      }
+    });
+  }
 }
 
 export const gmailService = new GmailService();
