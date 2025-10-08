@@ -1,27 +1,78 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Settings, ArrowLeft, Send, X, Edit2, Check } from "lucide-react";
+import { Settings, ArrowLeft, Send, X, Edit2, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import IntegrationBanner from "@/components/IntegrationBanner";
 import EmptyState from "@/components/EmptyState";
-import { mockEmails, Email } from "@/data/mockData";
+import { Email } from "@/data/mockData";
 import { getPriorityColor } from "@/lib/helpers";
+import { gmailApi, generateDraft } from "@/services/api";
+import { useToast } from "@/hooks/use-toast";
 
 const EmailQueue = () => {
   const navigate = useNavigate();
-  const [emails, setEmails] = useState<Email[]>(mockEmails);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const { toast } = useToast();
+  const [emails, setEmails] = useState<Email[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [editedDraft, setEditedDraft] = useState("");
+  const [sendingId, setSendingId] = useState<string | null>(null);
 
-  const handleEdit = (id: number, draft: string) => {
+  // Fetch emails on mount
+  useEffect(() => {
+    fetchEmails();
+  }, []);
+
+  const fetchEmails = async () => {
+    try {
+      setLoading(true);
+      const response = await gmailApi.getUnreadEmails(10);
+
+      // Transform Gmail emails to our Email format and generate drafts
+      const transformedEmails = await Promise.all(
+        response.emails.map(async (email: any) => {
+          const draft = await generateDraft({
+            from: email.from,
+            subject: email.subject,
+            snippet: email.snippet
+          });
+
+          return {
+            id: email.id,
+            threadId: email.threadId,
+            from: email.from,
+            subject: email.subject,
+            snippet: email.snippet,
+            receivedAt: new Date(parseInt(email.internalDate)).toLocaleDateString(),
+            draft,
+            priority: 'medium' as const, // TODO: Add AI priority detection
+            tone: 'professional' as const
+          };
+        })
+      );
+
+      setEmails(transformedEmails);
+    } catch (error: any) {
+      console.error('Failed to fetch emails:', error);
+      toast({
+        title: "Error fetching emails",
+        description: error.message || "Please make sure you're authenticated",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEdit = (id: string, draft: string) => {
     setEditingId(id);
     setEditedDraft(draft);
   };
 
-  const handleSaveEdit = (id: number) => {
+  const handleSaveEdit = (id: string) => {
     setEmails(emails.map(email =>
       email.id === id ? { ...email, draft: editedDraft } : email
     ));
@@ -34,13 +85,58 @@ const EmailQueue = () => {
     setEditedDraft("");
   };
 
-  const handleSend = (id: number, subject: string) => {
-    alert(`✅ Email sent: "${subject}"\n\n(In production, this would send the email via your connected email service)`);
-    setEmails(emails.filter(email => email.id !== id));
+  const handleSend = async (email: Email) => {
+    try {
+      setSendingId(email.id);
+
+      await gmailApi.sendEmail(
+        email.from,
+        `Re: ${email.subject}`,
+        email.draft || '',
+        email.threadId
+      );
+
+      // Mark as read
+      await gmailApi.markAsRead(email.id);
+
+      toast({
+        title: "Email sent! ✅",
+        description: `Reply sent to ${email.from}`
+      });
+
+      // Remove from queue
+      setEmails(emails.filter(e => e.id !== email.id));
+    } catch (error: any) {
+      console.error('Failed to send email:', error);
+      toast({
+        title: "Failed to send email",
+        description: error.message,
+        variant: "destructive"
+      });
+    } finally {
+      setSendingId(null);
+    }
   };
 
-  const handleSkip = (id: number) => {
-    setEmails(emails.filter(email => email.id !== id));
+  const handleSkip = async (id: string) => {
+    try {
+      // Mark as read
+      await gmailApi.markAsRead(id);
+      // Remove from queue
+      setEmails(emails.filter(email => email.id !== id));
+
+      toast({
+        title: "Email skipped",
+        description: "Marked as read"
+      });
+    } catch (error: any) {
+      console.error('Failed to skip email:', error);
+      toast({
+        title: "Failed to skip email",
+        description: error.message,
+        variant: "destructive"
+      });
+    }
   };
 
   return (
@@ -76,8 +172,12 @@ const EmailQueue = () => {
 
         <IntegrationBanner type="email" />
 
-        {/* Email Cards */}
-        {emails.length > 0 ? (
+        {/* Loading State */}
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        ) : emails.length > 0 ? (
           <div className="space-y-6">
             {emails.map(email => (
               <Card key={email.id} className="overflow-hidden">
@@ -156,14 +256,25 @@ const EmailQueue = () => {
                   <div className="flex gap-3 mt-4">
                     <Button
                       className="flex-1 bg-success hover:bg-success/90 text-success-foreground"
-                      onClick={() => handleSend(email.id, email.subject)}
+                      onClick={() => handleSend(email)}
+                      disabled={sendingId === email.id || editingId === email.id}
                     >
-                      <Send className="h-4 w-4 mr-2" />
-                      Send Email
+                      {sendingId === email.id ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Sending...
+                        </>
+                      ) : (
+                        <>
+                          <Send className="h-4 w-4 mr-2" />
+                          Send Email
+                        </>
+                      )}
                     </Button>
                     <Button
                       variant="outline"
                       onClick={() => handleSkip(email.id)}
+                      disabled={sendingId === email.id}
                     >
                       <X className="h-4 w-4 mr-2" />
                       Skip

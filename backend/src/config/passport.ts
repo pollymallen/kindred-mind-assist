@@ -11,14 +11,7 @@ passport.use(
     {
       clientID: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      callbackURL: process.env.GOOGLE_REDIRECT_URI || 'http://localhost:3001/auth/google/callback',
-      scope: [
-        'profile',
-        'email',
-        'https://www.googleapis.com/auth/gmail.readonly',
-        'https://www.googleapis.com/auth/gmail.send',
-        'https://www.googleapis.com/auth/gmail.modify'
-      ]
+      callbackURL: process.env.GOOGLE_REDIRECT_URI || 'http://localhost:3001/auth/google/callback'
     },
     async (accessToken, refreshToken, profile, done) => {
       try {
@@ -63,7 +56,7 @@ passport.serializeUser((user: any, done) => {
 // Deserialize user from session
 passport.deserializeUser((id: number, done) => {
   try {
-    const user = userDb.findByGoogleId(String(id));
+    const user = userDb.findById(id);
     done(null, user);
   } catch (error) {
     done(error);

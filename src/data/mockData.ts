@@ -1,5 +1,6 @@
 export interface Email {
-  id: number;
+  id: string | number;
+  threadId?: string;
   from: string;
   subject: string;
   snippet: string;

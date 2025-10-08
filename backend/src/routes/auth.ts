@@ -5,7 +5,17 @@ import { tokenDb } from '../config/database.js';
 const router = Router();
 
 // Initiate Google OAuth flow
-router.get('/google', passport.authenticate('google'));
+router.get('/google', passport.authenticate('google', {
+  scope: [
+    'profile',
+    'email',
+    'https://www.googleapis.com/auth/gmail.readonly',
+    'https://www.googleapis.com/auth/gmail.send',
+    'https://www.googleapis.com/auth/gmail.modify'
+  ],
+  accessType: 'offline',
+  prompt: 'consent'
+}));
 
 // Google OAuth callback
 router.get(

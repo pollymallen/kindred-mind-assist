@@ -51,6 +51,10 @@ export function initializeDatabase() {
 
 // User operations
 export const userDb = {
+  findById: (id: number) => {
+    return db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  },
+
   findByGoogleId: (googleId: string) => {
     return db.prepare('SELECT * FROM users WHERE google_id = ?').get(googleId);
   },
