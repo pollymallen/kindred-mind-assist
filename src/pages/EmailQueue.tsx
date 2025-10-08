@@ -9,8 +9,8 @@ import IntegrationBanner from "@/components/IntegrationBanner";
 import EmptyState from "@/components/EmptyState";
 import { Email } from "@/data/mockData";
 import { getPriorityColor } from "@/lib/helpers";
-import { gmailApi, generateDraft } from "@/services/api";
-import { classifyEmail, ClassificationResult } from "@/services/emailClassifier";
+import { gmailApi, generateDraft, aiApi } from "@/services/api";
+import { classifyByRules } from "@/services/emailClassifier";
 import { useToast } from "@/hooks/use-toast";
 
 const EmailQueue = () => {
@@ -30,25 +30,66 @@ const EmailQueue = () => {
   const fetchEmails = async () => {
     try {
       setLoading(true);
+      console.log('Fetching emails...');
       const response = await gmailApi.getUnreadEmails(50); // Fetch more since we'll filter
+      console.log(`Fetched ${response.emails.length} emails`);
 
       // Classify and transform emails
       const classifiedEmails = await Promise.all(
         response.emails.map(async (email: any) => {
-          // Classify first
-          const classification = await classifyEmail({
+          // Try rule-based first for speed
+          const ruleResult = classifyByRules({
             from: email.from,
             subject: email.subject,
             snippet: email.snippet
           });
 
+          let classification;
+          if (ruleResult !== null) {
+            // Rule-based classification succeeded
+            classification = ruleResult;
+          } else {
+            // Gray area - use backend AI
+            try {
+              console.log('Calling AI classification for:', email.from);
+              const aiResult = await aiApi.classifyEmail({
+                from: email.from,
+                subject: email.subject,
+                snippet: email.snippet
+              });
+              classification = {
+                needsReply: aiResult.needsReply,
+                confidence: aiResult.confidence,
+                reason: aiResult.reason,
+                method: 'ai' as const
+              };
+
+              // Use AI-suggested priority and tone if available
+              if (aiResult.priority || aiResult.suggestedTone) {
+                classification.priority = aiResult.priority;
+                classification.tone = aiResult.suggestedTone;
+              }
+            } catch (error) {
+              console.error('AI classification failed, defaulting to needs reply:', error);
+              classification = {
+                needsReply: true,
+                confidence: 'low' as const,
+                reason: 'AI classification unavailable - defaulting to needs reply',
+                method: 'ai' as const
+              };
+            }
+          }
+
           // Only generate draft if email needs reply
           let draft = null;
           if (classification.needsReply) {
+            const tone = (classification as any).tone || 'professional';
+            console.log('Generating draft for:', email.from);
             draft = await generateDraft({
               from: email.from,
               subject: email.subject,
-              snippet: email.snippet
+              snippet: email.snippet,
+              tone
             });
           }
 
@@ -60,8 +101,8 @@ const EmailQueue = () => {
             snippet: email.snippet,
             receivedAt: new Date(parseInt(email.internalDate)).toLocaleDateString(),
             draft,
-            priority: 'medium' as const, // TODO: Add AI priority detection
-            tone: 'professional' as const,
+            priority: (classification as any).priority || ('medium' as const),
+            tone: (classification as any).tone || ('professional' as const),
             classification
           };
         })
@@ -72,6 +113,15 @@ const EmailQueue = () => {
         email => email.classification?.needsReply
       );
 
+      // Log classification results for debugging
+      console.log('Classification results:', classifiedEmails.map(e => ({
+        from: e.from,
+        subject: e.subject.substring(0, 50),
+        needsReply: e.classification?.needsReply,
+        reason: e.classification?.reason,
+        method: e.classification?.method
+      })));
+
       setEmails(emailsNeedingReply);
 
       // Show toast if we filtered out emails
@@ -79,16 +129,30 @@ const EmailQueue = () => {
       if (filteredCount > 0) {
         toast({
           title: "Emails filtered",
-          description: `${filteredCount} emails filtered out (no reply needed)`
+          description: `${filteredCount} emails filtered out (no reply needed). Check console for details.`
         });
       }
     } catch (error: any) {
       console.error('Failed to fetch emails:', error);
-      toast({
-        title: "Error fetching emails",
-        description: error.message || "Please make sure you're authenticated",
-        variant: "destructive"
-      });
+
+      // Check if it's an auth error
+      if (error.message?.includes('Unauthorized') || error.message?.includes('401')) {
+        toast({
+          title: "Authentication required",
+          description: "Please reconnect your Gmail account in Settings",
+          variant: "destructive",
+          action: {
+            label: "Go to Settings",
+            onClick: () => navigate('/settings')
+          }
+        });
+      } else {
+        toast({
+          title: "Error fetching emails",
+          description: error.message || "Please make sure you're authenticated",
+          variant: "destructive"
+        });
+      }
     } finally {
       setLoading(false);
     }
