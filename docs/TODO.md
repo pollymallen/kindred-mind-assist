@@ -12,11 +12,15 @@ _Awaiting next feature selection_
 - [x] Wire up send email functionality
 - [x] Add mark as read for skip action
 - [x] Update docs structure
+- [x] Implement hybrid email classification (rule-based + AI)
+- [x] Filter emails by "needs reply" classification
+- [x] Add classification reasoning to UI
 
 ## Backlog (Priority Order)
 
 ### High Priority
-- [ ] Integrate real AI for draft generation (Claude API recommended)
+- [ ] Integrate Claude API for AI classification and draft generation
+- [ ] Connect Settings preferences to email classification logic
 - [ ] Add email priority detection (high/medium/low)
 - [ ] Add tone suggestion (professional/friendly)
 - [ ] Improve error handling with retry logic

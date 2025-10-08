@@ -8,6 +8,12 @@ export interface Email {
   draft: string | null;
   priority: 'high' | 'medium' | 'low';
   tone: 'professional' | 'friendly' | null;
+  classification?: {
+    needsReply: boolean;
+    confidence: 'high' | 'medium' | 'low';
+    reason: string;
+    method: 'rule-based' | 'ai';
+  };
 }
 
 export interface CalendarInvite {

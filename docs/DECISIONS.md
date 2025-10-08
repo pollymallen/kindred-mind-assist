@@ -28,6 +28,19 @@
 - **Next Step**: Integrate Claude or GPT API for real draft generation
 - **Status**: Temporary (to be replaced)
 
+### 2025-10-08: Hybrid Email Classification System
+- **Context**: User insight - not all emails need replies (newsletters, notifications, etc.)
+- **Decision**: Implement hybrid classification approach:
+  1. Rule-based filter catches obvious non-replies (no-reply addresses, newsletters, automated notifications)
+  2. AI classifier handles gray areas (placeholder heuristic until real AI integrated)
+  3. Only emails classified as "needs reply" appear in queue
+- **Rationale**:
+  - Rule-based is fast and free for obvious cases
+  - AI handles nuanced cases that need context understanding
+  - Reduces queue noise significantly
+- **Future Enhancement**: Integrate user's Settings preferences (Business Context & Communication Preferences) into classification
+- **Status**: Active (placeholder AI to be upgraded)
+
 ---
 _Format for future entries:_
 ```

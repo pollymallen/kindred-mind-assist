@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Settings, ArrowLeft, Send, X, Edit2, Check, Loader2 } from "lucide-react";
+import { Settings, ArrowLeft, Send, X, Edit2, Check, Loader2, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import EmptyState from "@/components/EmptyState";
 import { Email } from "@/data/mockData";
 import { getPriorityColor } from "@/lib/helpers";
 import { gmailApi, generateDraft } from "@/services/api";
+import { classifyEmail, ClassificationResult } from "@/services/emailClassifier";
 import { useToast } from "@/hooks/use-toast";
 
 const EmailQueue = () => {
@@ -29,16 +30,27 @@ const EmailQueue = () => {
   const fetchEmails = async () => {
     try {
       setLoading(true);
-      const response = await gmailApi.getUnreadEmails(10);
+      const response = await gmailApi.getUnreadEmails(50); // Fetch more since we'll filter
 
-      // Transform Gmail emails to our Email format and generate drafts
-      const transformedEmails = await Promise.all(
+      // Classify and transform emails
+      const classifiedEmails = await Promise.all(
         response.emails.map(async (email: any) => {
-          const draft = await generateDraft({
+          // Classify first
+          const classification = await classifyEmail({
             from: email.from,
             subject: email.subject,
             snippet: email.snippet
           });
+
+          // Only generate draft if email needs reply
+          let draft = null;
+          if (classification.needsReply) {
+            draft = await generateDraft({
+              from: email.from,
+              subject: email.subject,
+              snippet: email.snippet
+            });
+          }
 
           return {
             id: email.id,
@@ -49,12 +61,27 @@ const EmailQueue = () => {
             receivedAt: new Date(parseInt(email.internalDate)).toLocaleDateString(),
             draft,
             priority: 'medium' as const, // TODO: Add AI priority detection
-            tone: 'professional' as const
+            tone: 'professional' as const,
+            classification
           };
         })
       );
 
-      setEmails(transformedEmails);
+      // Filter to only show emails that need replies
+      const emailsNeedingReply = classifiedEmails.filter(
+        email => email.classification?.needsReply
+      );
+
+      setEmails(emailsNeedingReply);
+
+      // Show toast if we filtered out emails
+      const filteredCount = classifiedEmails.length - emailsNeedingReply.length;
+      if (filteredCount > 0) {
+        toast({
+          title: "Emails filtered",
+          description: `${filteredCount} emails filtered out (no reply needed)`
+        });
+      }
     } catch (error: any) {
       console.error('Failed to fetch emails:', error);
       toast({
@@ -196,7 +223,22 @@ const EmailQueue = () => {
                     </div>
                   </div>
                   <p className="font-semibold text-foreground mb-2">{email.subject}</p>
-                  <p className="text-sm text-muted-foreground">{email.snippet}</p>
+                  <p className="text-sm text-muted-foreground mb-3">{email.snippet}</p>
+
+                  {/* Classification Info */}
+                  {email.classification && (
+                    <div className="flex items-start gap-2 mt-3 p-2 bg-background/50 rounded text-xs">
+                      <Info className="h-3 w-3 mt-0.5 text-muted-foreground flex-shrink-0" />
+                      <div>
+                        <span className="text-muted-foreground">
+                          {email.classification.reason}
+                        </span>
+                        <span className="ml-2 text-muted-foreground/70">
+                          ({email.classification.confidence} confidence, {email.classification.method})
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* AI Draft */}

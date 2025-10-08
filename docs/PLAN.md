@@ -9,6 +9,10 @@ Kindred Mind Assist - Email and task management application with AI-powered emai
 - **Gmail OAuth Integration**: End-to-end authentication working
 - **Email Draft Queue**:
   - Fetches real unread emails from Gmail API
+  - **Hybrid email classification** - filters emails that don't need replies
+    - Rule-based filter for obvious non-replies (no-reply addresses, newsletters, notifications)
+    - AI fallback for gray-area emails
+    - Shows classification reasoning in UI
   - Generates AI draft replies (placeholder template)
   - Send replies via Gmail API with threading support
   - Mark emails as read functionality
