@@ -9,7 +9,7 @@ import IntegrationBanner from "@/components/IntegrationBanner";
 import EmptyState from "@/components/EmptyState";
 import { Email } from "@/data/mockData";
 import { getPriorityColor } from "@/lib/helpers";
-import { gmailApi, generateDraft, aiApi } from "@/services/api";
+import { gmailApi, generateDraft, aiApi, actionApi } from "@/services/api";
 import { classifyByRules } from "@/services/emailClassifier";
 import { useToast } from "@/hooks/use-toast";
 
@@ -31,66 +31,86 @@ const EmailQueue = () => {
     try {
       setLoading(true);
       console.log('Fetching emails...');
-      const response = await gmailApi.getUnreadEmails(50); // Fetch more since we'll filter
+      const response = await gmailApi.getUnreadEmails(50);
       console.log(`Fetched ${response.emails.length} emails`);
 
-      // Classify and transform emails
-      const classifiedEmails = await Promise.all(
+      // Get user's labels for AI context
+      let userLabels: string[] = [];
+      try {
+        const labelsResponse = await actionApi.getLabels();
+        userLabels = labelsResponse.labels
+          .filter((l: any) => l.type === 'user') // Only user-created labels
+          .map((l: any) => l.name);
+      } catch (error) {
+        console.error('Failed to fetch labels:', error);
+      }
+
+      // Process emails with AI action suggestions
+      const processedEmails = await Promise.all(
         response.emails.map(async (email: any) => {
-          // Try rule-based first for speed
+          // Try rule-based classification first for speed
           const ruleResult = classifyByRules({
             from: email.from,
             subject: email.subject,
             snippet: email.snippet
           });
 
-          let classification;
-          if (ruleResult !== null) {
-            // Rule-based classification succeeded
-            classification = ruleResult;
+          let recommendation;
+          let priority: 'high' | 'medium' | 'low' = 'medium';
+          let tone: 'professional' | 'friendly' = 'professional';
+
+          if (ruleResult !== null && !ruleResult.needsReply) {
+            // Rule-based: doesn't need action, suggest skip
+            recommendation = {
+              action: 'skip' as const,
+              confidence: ruleResult.confidence,
+              reason: ruleResult.reason,
+              metadata: null
+            };
           } else {
-            // Gray area - use backend AI
+            // Get AI action suggestion
             try {
-              console.log('Calling AI classification for:', email.from);
-              const aiResult = await aiApi.classifyEmail({
+              console.log('Getting AI action suggestion for:', email.from);
+              const actionSuggestion = await actionApi.suggestAction({
                 from: email.from,
                 subject: email.subject,
-                snippet: email.snippet
+                snippet: email.snippet,
+                userLabels
               });
-              classification = {
-                needsReply: aiResult.needsReply,
-                confidence: aiResult.confidence,
-                reason: aiResult.reason,
-                method: 'ai' as const
-              };
 
-              // Use AI-suggested priority and tone if available
-              if (aiResult.priority || aiResult.suggestedTone) {
-                classification.priority = aiResult.priority;
-                classification.tone = aiResult.suggestedTone;
+              recommendation = actionSuggestion;
+              priority = actionSuggestion.priority || 'medium';
+
+              // Get tone from metadata if it's a reply action
+              if (actionSuggestion.action === 'reply' && actionSuggestion.metadata?.tone) {
+                tone = actionSuggestion.metadata.tone;
               }
             } catch (error) {
-              console.error('AI classification failed, defaulting to needs reply:', error);
-              classification = {
-                needsReply: true,
+              console.error('AI action suggestion failed:', error);
+              // Fallback to reply
+              recommendation = {
+                action: 'reply' as const,
                 confidence: 'low' as const,
-                reason: 'AI classification unavailable - defaulting to needs reply',
-                method: 'ai' as const
+                reason: 'AI unavailable - defaulting to reply',
+                metadata: null
               };
             }
           }
 
-          // Only generate draft if email needs reply
+          // Generate draft if action is reply
           let draft = null;
-          if (classification.needsReply) {
-            const tone = (classification as any).tone || 'professional';
-            console.log('Generating draft for:', email.from);
-            draft = await generateDraft({
-              from: email.from,
-              subject: email.subject,
-              snippet: email.snippet,
-              tone
-            });
+          if (recommendation.action === 'reply') {
+            try {
+              console.log('Generating draft for:', email.from);
+              draft = await generateDraft({
+                from: email.from,
+                subject: email.subject,
+                snippet: email.snippet,
+                tone
+              });
+            } catch (error) {
+              console.error('Draft generation failed:', error);
+            }
           }
 
           return {
@@ -101,35 +121,34 @@ const EmailQueue = () => {
             snippet: email.snippet,
             receivedAt: new Date(parseInt(email.internalDate)).toLocaleDateString(),
             draft,
-            priority: (classification as any).priority || ('medium' as const),
-            tone: (classification as any).tone || ('professional' as const),
-            classification
+            priority,
+            tone,
+            recommendation
           };
         })
       );
 
-      // Filter to only show emails that need replies
-      const emailsNeedingReply = classifiedEmails.filter(
-        email => email.classification?.needsReply
+      // Filter out emails with 'skip' action (no action needed)
+      const emailsNeedingAction = processedEmails.filter(
+        email => email.recommendation?.action !== 'skip'
       );
 
-      // Log classification results for debugging
-      console.log('Classification results:', classifiedEmails.map(e => ({
+      console.log('Action suggestions:', processedEmails.map(e => ({
         from: e.from,
         subject: e.subject.substring(0, 50),
-        needsReply: e.classification?.needsReply,
-        reason: e.classification?.reason,
-        method: e.classification?.method
+        action: e.recommendation?.action,
+        confidence: e.recommendation?.confidence,
+        reason: e.recommendation?.reason
       })));
 
-      setEmails(emailsNeedingReply);
+      setEmails(emailsNeedingAction);
 
       // Show toast if we filtered out emails
-      const filteredCount = classifiedEmails.length - emailsNeedingReply.length;
+      const filteredCount = processedEmails.length - emailsNeedingAction.length;
       if (filteredCount > 0) {
         toast({
           title: "Emails filtered",
-          description: `${filteredCount} emails filtered out (no reply needed). Check console for details.`
+          description: `${filteredCount} emails skipped (no action needed).`
         });
       }
     } catch (error: any) {
@@ -289,18 +308,42 @@ const EmailQueue = () => {
                   <p className="font-semibold text-foreground mb-2">{email.subject}</p>
                   <p className="text-sm text-muted-foreground mb-3">{email.snippet}</p>
 
-                  {/* Classification Info */}
-                  {email.classification && (
-                    <div className="flex items-start gap-2 mt-3 p-2 bg-background/50 rounded text-xs">
-                      <Info className="h-3 w-3 mt-0.5 text-muted-foreground flex-shrink-0" />
-                      <div>
-                        <span className="text-muted-foreground">
-                          {email.classification.reason}
-                        </span>
-                        <span className="ml-2 text-muted-foreground/70">
-                          ({email.classification.confidence} confidence, {email.classification.method})
-                        </span>
+                  {/* AI Action Recommendation */}
+                  {email.recommendation && (
+                    <div className="mt-4 p-3 bg-primary/5 border border-primary/20 rounded-lg">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium text-foreground">
+                            AI Suggests:
+                          </span>
+                          <Badge variant="outline" className="capitalize">
+                            {email.recommendation.action}
+                          </Badge>
+                          <Badge
+                            variant={
+                              email.recommendation.confidence === 'high' ? 'default' :
+                              email.recommendation.confidence === 'medium' ? 'secondary' :
+                              'outline'
+                            }
+                            className="text-xs"
+                          >
+                            {email.recommendation.confidence} confidence
+                          </Badge>
+                        </div>
                       </div>
+                      <p className="text-xs text-muted-foreground">
+                        {email.recommendation.reason}
+                      </p>
+                      {email.recommendation.suggestedLabels && email.recommendation.suggestedLabels.length > 0 && (
+                        <div className="flex items-center gap-1 mt-2 flex-wrap">
+                          <span className="text-xs text-muted-foreground">Suggested labels:</span>
+                          {email.recommendation.suggestedLabels.map((label: string) => (
+                            <Badge key={label} variant="outline" className="text-xs">
+                              {label}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

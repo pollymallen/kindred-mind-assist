@@ -14,6 +14,14 @@ export interface Email {
     reason: string;
     method: 'rule-based' | 'ai';
   };
+  // New AI action recommendation
+  recommendation?: {
+    action: 'reply' | 'forward' | 'label' | 'calendar' | 'task' | 'skip';
+    confidence: 'high' | 'medium' | 'low';
+    reason: string;
+    metadata?: any;
+    suggestedLabels?: string[];
+  };
 }
 
 export interface CalendarInvite {
