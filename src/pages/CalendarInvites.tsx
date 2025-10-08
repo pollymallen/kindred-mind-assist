@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import IntegrationBanner from "@/components/IntegrationBanner";
+import EmptyState from "@/components/EmptyState";
 import { mockCalendarInvites, CalendarInvite } from "@/data/mockData";
+import { getRecommendationColor, getRecommendationText } from "@/lib/helpers";
 
 const CalendarInvites = () => {
   const navigate = useNavigate();
@@ -18,24 +20,6 @@ const CalendarInvites = () => {
       case 'decline': return <X className="h-5 w-5" />;
       case 'propose': return <Clock className="h-5 w-5" />;
       default: return null;
-    }
-  };
-
-  const getRecommendationColor = (recommendation: string) => {
-    switch (recommendation) {
-      case 'accept': return 'border-l-success bg-success-light';
-      case 'decline': return 'border-l-destructive bg-destructive-light';
-      case 'propose': return 'border-l-warning bg-warning-light';
-      default: return 'border-l-muted bg-muted';
-    }
-  };
-
-  const getRecommendationText = (recommendation: string) => {
-    switch (recommendation) {
-      case 'accept': return 'Recommend: Accept ✓';
-      case 'decline': return 'Recommend: Decline ✗';
-      case 'propose': return 'Recommend: Propose Alternative ↔';
-      default: return '';
     }
   };
 
@@ -239,22 +223,12 @@ Suggested time: ${time}
             ))}
           </div>
         ) : (
-          <Card className="p-12 text-center">
-            <div className="flex flex-col items-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-success-light flex items-center justify-center">
-                <Check className="w-8 h-8 text-success" />
-              </div>
-              <h2 className="text-2xl font-semibold text-foreground">
-                All invites handled! 🎉
-              </h2>
-              <p className="text-muted-foreground">
-                You've managed all your pending calendar invites.
-              </p>
-              <Button onClick={() => navigate("/dashboard")}>
-                Back to Dashboard
-              </Button>
-            </div>
-          </Card>
+          <EmptyState
+            icon={Check}
+            title="All invites handled! 🎉"
+            message="You've managed all your pending calendar invites."
+            onAction={() => navigate("/dashboard")}
+          />
         )}
       </div>
     </div>

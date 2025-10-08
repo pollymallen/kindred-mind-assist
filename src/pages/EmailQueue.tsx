@@ -6,22 +6,15 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import IntegrationBanner from "@/components/IntegrationBanner";
+import EmptyState from "@/components/EmptyState";
 import { mockEmails, Email } from "@/data/mockData";
+import { getPriorityColor } from "@/lib/helpers";
 
 const EmailQueue = () => {
   const navigate = useNavigate();
   const [emails, setEmails] = useState<Email[]>(mockEmails);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editedDraft, setEditedDraft] = useState("");
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high': return 'bg-destructive text-destructive-foreground';
-      case 'medium': return 'bg-warning text-warning-foreground';
-      case 'low': return 'bg-muted text-muted-foreground';
-      default: return 'bg-muted text-muted-foreground';
-    }
-  };
 
   const handleEdit = (id: number, draft: string) => {
     setEditingId(id);
@@ -181,22 +174,12 @@ const EmailQueue = () => {
             ))}
           </div>
         ) : (
-          <Card className="p-12 text-center">
-            <div className="flex flex-col items-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-success-light flex items-center justify-center">
-                <Check className="w-8 h-8 text-success" />
-              </div>
-              <h2 className="text-2xl font-semibold text-foreground">
-                All caught up! 🎉
-              </h2>
-              <p className="text-muted-foreground">
-                You've reviewed all your email drafts. Great work!
-              </p>
-              <Button onClick={() => navigate("/dashboard")}>
-                Back to Dashboard
-              </Button>
-            </div>
-          </Card>
+          <EmptyState
+            icon={Check}
+            title="All caught up! 🎉"
+            message="You've reviewed all your email drafts. Great work!"
+            onAction={() => navigate("/dashboard")}
+          />
         )}
       </div>
     </div>

@@ -8,11 +8,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
+type ServiceName = "Email" | "Calendar" | "Tasks";
+
 const Settings = () => {
   const navigate = useNavigate();
-  const [emailConnected, setEmailConnected] = useState(false);
-  const [calendarConnected, setCalendarConnected] = useState(false);
-  const [tasksConnected, setTasksConnected] = useState(false);
+  const [connections, setConnections] = useState<Record<ServiceName, boolean>>({
+    Email: false,
+    Calendar: false,
+    Tasks: false,
+  });
   const [businessContext, setBusinessContext] = useState("");
   const [folderMappings, setFolderMappings] = useState({
     waitingResponse: "Waiting Response",
@@ -22,18 +26,14 @@ const Settings = () => {
   const [isEditingFolders, setIsEditingFolders] = useState(false);
   const [tempFolderMappings, setTempFolderMappings] = useState(folderMappings);
 
-  const handleConnect = (service: string) => {
+  const handleConnect = (service: ServiceName) => {
     alert(`🔌 Connect ${service}\n\n(In production, this would open OAuth flow to connect your ${service} account)`);
-    if (service === "Email") setEmailConnected(true);
-    if (service === "Calendar") setCalendarConnected(true);
-    if (service === "Tasks") setTasksConnected(true);
+    setConnections(prev => ({ ...prev, [service]: true }));
   };
 
-  const handleDisconnect = (service: string) => {
+  const handleDisconnect = (service: ServiceName) => {
     alert(`❌ Disconnect ${service}\n\n(In production, this would revoke access to your ${service} account)`);
-    if (service === "Email") setEmailConnected(false);
-    if (service === "Calendar") setCalendarConnected(false);
-    if (service === "Tasks") setTasksConnected(false);
+    setConnections(prev => ({ ...prev, [service]: false }));
   };
 
   const handleSaveContext = () => {
@@ -93,15 +93,15 @@ const Settings = () => {
                 <div>
                   <h3 className="font-semibold text-foreground mb-1">Email</h3>
                   <p className="text-sm text-muted-foreground">
-                    {emailConnected ? "Connected" : "Not connected"}
+                    {connections.Email ? "Connected" : "Not connected"}
                   </p>
                 </div>
                 <Button
-                  variant={emailConnected ? "outline" : "default"}
-                  className={!emailConnected ? "bg-secondary hover:bg-secondary/90" : ""}
-                  onClick={() => emailConnected ? handleDisconnect("Email") : handleConnect("Email")}
+                  variant={connections.Email ? "outline" : "default"}
+                  className={!connections.Email ? "bg-secondary hover:bg-secondary/90" : ""}
+                  onClick={() => connections.Email ? handleDisconnect("Email") : handleConnect("Email")}
                 >
-                  {emailConnected ? "Disconnect" : "Connect"}
+                  {connections.Email ? "Disconnect" : "Connect"}
                 </Button>
               </div>
             </Card>
@@ -115,15 +115,15 @@ const Settings = () => {
                 <div>
                   <h3 className="font-semibold text-foreground mb-1">Calendar</h3>
                   <p className="text-sm text-muted-foreground">
-                    {calendarConnected ? "Connected" : "Not connected"}
+                    {connections.Calendar ? "Connected" : "Not connected"}
                   </p>
                 </div>
                 <Button
-                  variant={calendarConnected ? "outline" : "default"}
-                  className={!calendarConnected ? "bg-primary hover:bg-primary/90" : ""}
-                  onClick={() => calendarConnected ? handleDisconnect("Calendar") : handleConnect("Calendar")}
+                  variant={connections.Calendar ? "outline" : "default"}
+                  className={!connections.Calendar ? "bg-primary hover:bg-primary/90" : ""}
+                  onClick={() => connections.Calendar ? handleDisconnect("Calendar") : handleConnect("Calendar")}
                 >
-                  {calendarConnected ? "Disconnect" : "Connect"}
+                  {connections.Calendar ? "Disconnect" : "Connect"}
                 </Button>
               </div>
             </Card>
@@ -137,15 +137,15 @@ const Settings = () => {
                 <div>
                   <h3 className="font-semibold text-foreground mb-1">Task Manager</h3>
                   <p className="text-sm text-muted-foreground">
-                    {tasksConnected ? "Connected" : "Not connected"}
+                    {connections.Tasks ? "Connected" : "Not connected"}
                   </p>
                 </div>
                 <Button
-                  variant={tasksConnected ? "outline" : "default"}
-                  className={!tasksConnected ? "bg-success hover:bg-success/90" : ""}
-                  onClick={() => tasksConnected ? handleDisconnect("Tasks") : handleConnect("Tasks")}
+                  variant={connections.Tasks ? "outline" : "default"}
+                  className={!connections.Tasks ? "bg-success hover:bg-success/90" : ""}
+                  onClick={() => connections.Tasks ? handleDisconnect("Tasks") : handleConnect("Tasks")}
                 >
-                  {tasksConnected ? "Disconnect" : "Connect"}
+                  {connections.Tasks ? "Disconnect" : "Connect"}
                 </Button>
               </div>
             </Card>

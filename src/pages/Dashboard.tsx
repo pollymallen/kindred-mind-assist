@@ -7,6 +7,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import IntegrationBanner from "@/components/IntegrationBanner";
 import { mockTasks, mockSchedule, mockEmails, mockCalendarInvites } from "@/data/mockData";
+import { getPriorityColor, getScheduleColor } from "@/lib/helpers";
+import { BADGE_STYLES } from "@/lib/constants";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -16,24 +18,6 @@ const Dashboard = () => {
     setTasks(tasks.map(task =>
       task.id === id ? { ...task, completed: !task.completed } : task
     ));
-  };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high': return 'bg-destructive text-destructive-foreground';
-      case 'medium': return 'bg-warning text-warning-foreground';
-      case 'low': return 'bg-muted text-muted-foreground';
-      default: return 'bg-muted text-muted-foreground';
-    }
-  };
-
-  const getScheduleColor = (type: string) => {
-    switch (type) {
-      case 'focus': return 'border-l-primary bg-primary-light';
-      case 'meeting': return 'border-l-secondary bg-secondary-light';
-      case 'break': return 'border-l-success bg-success-light';
-      default: return 'border-l-muted bg-muted';
-    }
   };
 
   const currentDate = new Date().toLocaleDateString('en-US', {
@@ -144,7 +128,7 @@ const Dashboard = () => {
                     <p className="font-semibold text-foreground">{email.from}</p>
                     <p className="text-sm text-muted-foreground">{email.subject}</p>
                   </div>
-                  <Badge className="bg-success-light text-success border-success">
+                  <Badge className={BADGE_STYLES.success}>
                     Draft Ready
                   </Badge>
                 </div>
@@ -184,9 +168,9 @@ const Dashboard = () => {
                     </p>
                   </div>
                   <Badge className={
-                    invite.recommendation === 'accept' ? 'bg-success-light text-success border-success' :
-                    invite.recommendation === 'decline' ? 'bg-destructive-light text-destructive border-destructive' :
-                    'bg-warning-light text-warning border-warning'
+                    invite.recommendation === 'accept' ? BADGE_STYLES.success :
+                    invite.recommendation === 'decline' ? BADGE_STYLES.destructive :
+                    BADGE_STYLES.warning
                   }>
                     AI: {invite.recommendation === 'accept' ? '✓ Accept' : invite.recommendation === 'decline' ? '✗ Decline' : '↔ Propose'}
                   </Badge>
