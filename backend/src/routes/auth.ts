@@ -42,7 +42,7 @@ router.post('/signup', async (req, res) => {
     console.log(`   Verification URL: ${process.env.BACKEND_URL || 'http://localhost:3001'}/auth/verify-email/${verificationToken}`);
 
     // Auto-login after signup
-    const user = userDb.findById(id);
+    const user: any = userDb.findById(id);
     req.login(user, (err) => {
       if (err) {
         console.error('Login after signup failed:', err);
