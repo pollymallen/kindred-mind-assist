@@ -1,262 +1,566 @@
 # Per-User Authentication Plan
 
-## Current State ✅
+## Architecture Decision
 
-### What's Already Implemented
-1. **User Management**
-   - `users` table with Google OAuth (google_id, email, name, picture)
-   - Session-based authentication via Passport.js
-   - User serialization/deserialization
-   - Per-user data isolation
+### Current System (Option A)
+- **Google OAuth as primary login** - users sign in with Google
+- All data is per-user, already working
+- Fast to extend (~2 hours)
 
-2. **Gmail OAuth (Per-User)**
-   - ✅ `oauth_tokens` table stores per-user tokens
-   - ✅ Google OAuth 2.0 flow working
-   - ✅ Token refresh handling
-   - ✅ Scopes: Gmail read/send/modify
-   - ✅ Tokens persist between sessions
-   - ✅ All Gmail API calls use user-specific tokens
+### Recommended System (Option B - YOUR REQUEST)
+- **Email/Password as primary authentication**
+- OAuth (Gmail, Calendar, Asana) as **secondary integrations** in Settings
+- Standard SaaS approach
+- Takes longer (~4 hours) but more professional
 
-3. **Database Architecture**
-   - ✅ All tables have `user_id` foreign keys
-   - ✅ CASCADE deletes on user removal
-   - ✅ Proper indexes for performance
-
-### Current Limitation
-- **Single OAuth token per user**: The `oauth_tokens` table currently stores one set of tokens per user
-- Need to support **multiple OAuth providers** (Gmail, Calendar, Asana) per user
+**This plan implements Option B.**
 
 ---
 
-## Required Changes
+## User Flow (Option B)
 
-### 1. Database Schema Update (~15 min)
+### New User Experience
+1. Visit app → sees **Login / Signup** pages
+2. Click **Signup** → enter email/password/name
+3. Receive verification email → click link → account verified
+4. Login with email/password → authenticated
+5. Go to **Settings** → see integration cards:
+   - ❌ Gmail (Not connected) → **"Connect Gmail"** button
+   - ❌ Calendar (Not connected) → **"Connect Calendar"** button
+   - ❌ Asana (Not connected) → **"Connect Asana"** button
+6. Click "Connect Gmail" → Google OAuth flow → tokens saved → ✅ Gmail connected
+7. Click "Connect Calendar" → reuses Google account → ✅ Calendar connected
+8. Click "Connect Asana" → Asana OAuth flow → tokens saved → ✅ Asana connected
 
-**Problem**: Current `oauth_tokens` table doesn't distinguish between different OAuth providers.
+### Returning User
+1. Visit app → **Login** page
+2. Enter email/password → authenticated
+3. App loads with all connected integrations working
 
-**Solution**: Add `provider` field to support multiple integrations per user.
+---
 
+## Implementation Plan (~4 hours)
+
+### Phase 0: Database Redesign (~20 min)
+
+#### Update `users` table
+**Current** (Google OAuth primary):
 ```sql
--- Update oauth_tokens table
-ALTER TABLE oauth_tokens ADD COLUMN provider TEXT DEFAULT 'google_gmail';
-ALTER TABLE oauth_tokens ADD COLUMN provider_user_id TEXT; -- Provider's user ID
-
--- Add unique constraint per user+provider
-CREATE UNIQUE INDEX idx_oauth_tokens_user_provider
-  ON oauth_tokens(user_id, provider);
-```
-
-**Providers**:
-- `google_gmail` - Gmail API (already working)
-- `google_calendar` - Google Calendar API
-- `asana` - Asana API
-- Future: `todoist`, `slack`, etc.
-
-**Files to modify**:
-- `backend/src/config/database.ts` - Schema migration
-- `backend/src/config/database.ts` - Update `tokenDb` methods to accept `provider` param
-
----
-
-### 2. Google Calendar OAuth (~30 min)
-
-**Status**: Uses same Google account as Gmail, just needs additional scopes.
-
-**Steps**:
-1. **Update Google OAuth scopes** in `backend/src/routes/auth.ts`:
-   ```typescript
-   passport.authenticate('google', {
-     scope: [
-       'profile',
-       'email',
-       'https://www.googleapis.com/auth/gmail.readonly',
-       'https://www.googleapis.com/auth/gmail.send',
-       'https://www.googleapis.com/auth/gmail.modify',
-       'https://www.googleapis.com/auth/calendar.events'  // NEW
-     ]
-   })
-   ```
-
-2. **Store Calendar token** separately:
-   - When user completes OAuth, store both `google_gmail` and `google_calendar` tokens
-   - Same access_token, same refresh_token, different provider entries
-
-3. **Create Calendar service** (`backend/src/services/calendar.ts`):
-   - Similar to `gmailService`
-   - `setCredentials(userId)` - loads `google_calendar` token
-   - `createEvent()`, `listEvents()`, `updateEvent()`, etc.
-
-4. **Update ActionExecutor**:
-   - `executeCalendar()` calls `calendarService.createEvent()`
-
-**Files to create/modify**:
-- `backend/src/services/calendar.ts` - NEW
-- `backend/src/routes/auth.ts` - Add scopes
-- `backend/src/config/passport.ts` - Store calendar token
-- `backend/src/services/actionExecutor.ts` - Wire up calendar service
-
----
-
-### 3. Asana OAuth (~45 min)
-
-**Status**: Completely new OAuth integration.
-
-**Asana OAuth Flow**:
-1. User clicks "Connect Asana" in Settings
-2. Redirect to Asana OAuth: `https://app.asana.com/-/oauth_authorize`
-3. User authorizes, Asana redirects back with code
-4. Exchange code for tokens
-5. Store tokens in `oauth_tokens` with `provider='asana'`
-
-**Steps**:
-
-#### 3a. Setup Asana App
-- Create app at https://app.asana.com/0/developer-console
-- Get Client ID & Secret
-- Set redirect URI: `http://localhost:3001/auth/asana/callback`
-- Add to `.env`:
-  ```
-  ASANA_CLIENT_ID=...
-  ASANA_CLIENT_SECRET=...
-  ASANA_REDIRECT_URI=http://localhost:3001/auth/asana/callback
-  ```
-
-#### 3b. Add Asana OAuth Strategy
-**File**: `backend/src/config/passport.ts`
-```typescript
-import { Strategy as AsanaStrategy } from 'passport-asana';
-
-passport.use(
-  new AsanaStrategy(
-    {
-      clientID: process.env.ASANA_CLIENT_ID,
-      clientSecret: process.env.ASANA_CLIENT_SECRET,
-      callbackURL: process.env.ASANA_REDIRECT_URI
-    },
-    async (accessToken, refreshToken, profile, done) => {
-      // Get user from session (already authenticated via Google)
-      // Store Asana tokens
-      tokenDb.upsert(userId, {
-        provider: 'asana',
-        provider_user_id: profile.id,
-        access_token: accessToken,
-        refresh_token: refreshToken,
-        scope: profile._json.scope
-      });
-      done(null, user);
-    }
-  )
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY,
+  google_id TEXT UNIQUE NOT NULL,  -- ❌ REMOVE as required
+  email TEXT NOT NULL,
+  name TEXT,
+  picture TEXT
 );
 ```
 
-#### 3c. Add Asana Routes
-**File**: `backend/src/routes/auth.ts`
-```typescript
-// Initiate Asana OAuth
-router.get('/asana', requireAuth, passport.authenticate('asana'));
-
-// Asana callback
-router.get('/asana/callback', passport.authenticate('asana', {
-  failureRedirect: '/settings?error=asana_auth_failed',
-  successRedirect: '/settings?asana=connected'
-}));
-
-// Disconnect Asana
-router.post('/asana/disconnect', requireAuth, (req, res) => {
-  tokenDb.delete(req.user.id, 'asana');
-  res.json({ success: true });
-});
+**New** (Email/Password primary):
+```sql
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,              -- Primary identifier
+  password_hash TEXT NOT NULL,             -- bcrypt hash
+  name TEXT,
+  picture TEXT,
+  email_verified BOOLEAN DEFAULT 0,
+  email_verification_token TEXT,
+  password_reset_token TEXT,
+  password_reset_expires INTEGER,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 ```
 
-#### 3d. Create Asana Service
-**File**: `backend/src/services/asana.ts`
-```typescript
-import asana from 'asana';
-import { tokenDb } from '../config/database.js';
-
-class AsanaService {
-  private client: any;
-
-  async setCredentials(userId: number) {
-    const tokenRecord = tokenDb.findByUserAndProvider(userId, 'asana');
-    if (!tokenRecord) {
-      throw new Error('Asana not connected');
-    }
-
-    this.client = asana.Client.create({
-      defaultHeaders: { 'asana-enable': 'new_user_task_lists' },
-      logAsanaChangeWarnings: false
-    }).useAccessToken(tokenRecord.access_token);
-  }
-
-  async createTask(userId: number, data: {
-    name: string;
-    notes?: string;
-    due_on?: string;
-    workspace?: string;
-  }) {
-    await this.setCredentials(userId);
-    const workspaces = await this.client.workspaces.findAll();
-    const workspace = data.workspace || workspaces.data[0].gid;
-
-    return await this.client.tasks.create({
-      workspace,
-      name: data.name,
-      notes: data.notes,
-      due_on: data.due_on
-    });
-  }
-
-  async listWorkspaces(userId: number) {
-    await this.setCredentials(userId);
-    const result = await this.client.workspaces.findAll();
-    return result.data;
-  }
-}
-
-export const asanaService = new AsanaService();
+#### Update `oauth_tokens` table
+Add `provider` support for multiple OAuth connections:
+```sql
+CREATE TABLE oauth_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,                  -- 'google_gmail', 'google_calendar', 'asana'
+  provider_user_id TEXT,                   -- Provider's user ID (google_id, asana_gid)
+  access_token TEXT NOT NULL,
+  refresh_token TEXT,
+  token_type TEXT DEFAULT 'Bearer',
+  expiry_date INTEGER,
+  scope TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE(user_id, provider)                -- One connection per provider per user
+);
 ```
 
-#### 3e. Update ActionExecutor
-**File**: `backend/src/services/actionExecutor.ts`
-```typescript
-import { asanaService } from './asana.js';
-
-private async executeTask(userId: number, metadata?: TaskMetadata) {
-  if (!metadata) {
-    throw new Error('Task action requires metadata');
-  }
-
-  const task = await asanaService.createTask(userId, {
-    name: metadata.title,
-    notes: metadata.description,
-    due_on: metadata.dueDate
-  });
-
-  return {
-    taskId: task.gid,
-    taskUrl: task.permalink_url,
-    title: metadata.title
-  };
-}
-```
-
-**Files to create/modify**:
-- `backend/package.json` - Add `asana` npm package
-- `backend/src/config/passport.ts` - Add Asana strategy
-- `backend/src/routes/auth.ts` - Add Asana OAuth routes
-- `backend/src/services/asana.ts` - NEW
-- `backend/src/services/actionExecutor.ts` - Wire up Asana
-- `backend/.env.example` - Document Asana env vars
+**Migration**:
+- Drop old tables (okay - in development)
+- Create new schema
+- Update `initializeDatabase()` in `backend/src/config/database.ts`
 
 ---
 
-### 4. Frontend Settings UI (~30 min)
+### Phase 1: Email/Password Auth Backend (~1 hour)
 
+#### 1.1 Install Dependencies
+```bash
+cd backend
+npm install bcrypt @types/bcrypt nodemailer @types/nodemailer
+```
+
+#### 1.2 Add User Methods
+**File**: `backend/src/config/database.ts`
+
+```typescript
+import bcrypt from 'bcrypt';
+import crypto from 'crypto';
+
+export const userDb = {
+  // ... existing methods ...
+
+  // Create user with email/password
+  createWithPassword: async (email: string, password: string, name?: string) => {
+    const passwordHash = await bcrypt.hash(password, 10);
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+
+    const result = db.prepare(`
+      INSERT INTO users (email, password_hash, name, email_verification_token)
+      VALUES (?, ?, ?, ?)
+    `).run(email, passwordHash, name, verificationToken);
+
+    return { id: result.lastInsertRowid, verificationToken };
+  },
+
+  findByEmail: (email: string) => {
+    return db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+  },
+
+  verifyPassword: async (email: string, password: string) => {
+    const user: any = userDb.findByEmail(email);
+    if (!user) return null;
+
+    const valid = await bcrypt.compare(password, user.password_hash);
+    return valid ? user : null;
+  },
+
+  verifyEmail: (token: string) => {
+    db.prepare(`
+      UPDATE users
+      SET email_verified = 1, email_verification_token = NULL
+      WHERE email_verification_token = ?
+    `).run(token);
+  },
+
+  createPasswordResetToken: (email: string) => {
+    const token = crypto.randomBytes(32).toString('hex');
+    const expires = Date.now() + 3600000; // 1 hour
+
+    db.prepare(`
+      UPDATE users
+      SET password_reset_token = ?, password_reset_expires = ?
+      WHERE email = ?
+    `).run(token, expires, email);
+
+    return token;
+  },
+
+  resetPassword: async (token: string, newPassword: string) => {
+    const user: any = db.prepare(`
+      SELECT * FROM users
+      WHERE password_reset_token = ?
+      AND password_reset_expires > ?
+    `).get(token, Date.now());
+
+    if (!user) return false;
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    db.prepare(`
+      UPDATE users
+      SET password_hash = ?,
+          password_reset_token = NULL,
+          password_reset_expires = NULL
+      WHERE id = ?
+    `).run(passwordHash, user.id);
+
+    return true;
+  }
+};
+
+// Update tokenDb for provider support
+export const tokenDb = {
+  findByUserAndProvider: (userId: number, provider: string) => {
+    return db.prepare(`
+      SELECT * FROM oauth_tokens
+      WHERE user_id = ? AND provider = ?
+      ORDER BY created_at DESC
+      LIMIT 1
+    `).get(userId, provider);
+  },
+
+  upsert: (userId: number, provider: string, data: {
+    provider_user_id?: string;
+    access_token: string;
+    refresh_token?: string;
+    token_type?: string;
+    expiry_date?: number;
+    scope?: string;
+  }) => {
+    const existing = tokenDb.findByUserAndProvider(userId, provider);
+
+    if (existing) {
+      db.prepare(`
+        UPDATE oauth_tokens
+        SET access_token = ?,
+            refresh_token = COALESCE(?, refresh_token),
+            token_type = ?,
+            expiry_date = ?,
+            scope = ?,
+            provider_user_id = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND provider = ?
+      `).run(
+        data.access_token,
+        data.refresh_token,
+        data.token_type || 'Bearer',
+        data.expiry_date,
+        data.scope,
+        data.provider_user_id,
+        userId,
+        provider
+      );
+    } else {
+      db.prepare(`
+        INSERT INTO oauth_tokens (user_id, provider, provider_user_id, access_token, refresh_token, token_type, expiry_date, scope)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        userId,
+        provider,
+        data.provider_user_id,
+        data.access_token,
+        data.refresh_token,
+        data.token_type || 'Bearer',
+        data.expiry_date,
+        data.scope
+      );
+    }
+  },
+
+  delete: (userId: number, provider?: string) => {
+    if (provider) {
+      db.prepare('DELETE FROM oauth_tokens WHERE user_id = ? AND provider = ?').run(userId, provider);
+    } else {
+      db.prepare('DELETE FROM oauth_tokens WHERE user_id = ?').run(userId);
+    }
+  }
+};
+```
+
+#### 1.3 Create Auth Routes
+**File**: `backend/src/routes/auth.ts`
+
+Add email/password endpoints:
+```typescript
+// Signup
+router.post('/signup', async (req, res) => {
+  try {
+    const { email, password, name } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password required' });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
+    const existing = userDb.findByEmail(email);
+    if (existing) {
+      return res.status(400).json({ error: 'Email already registered' });
+    }
+
+    const { id, verificationToken } = await userDb.createWithPassword(email, password, name);
+
+    // TODO: Send verification email
+    console.log('Verification token:', verificationToken);
+
+    // Auto-login
+    const user = userDb.findById(id);
+    req.login(user, (err) => {
+      if (err) {
+        return res.status(500).json({ error: 'Login failed' });
+      }
+      res.json({ success: true, user: { id: user.id, email: user.email, name: user.name } });
+    });
+  } catch (error: any) {
+    console.error('Signup error:', error);
+    res.status(500).json({ error: 'Signup failed' });
+  }
+});
+
+// Login
+router.post('/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password required' });
+    }
+
+    const user = await userDb.verifyPassword(email, password);
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    req.login(user, (err) => {
+      if (err) {
+        return res.status(500).json({ error: 'Login failed' });
+      }
+      res.json({ success: true, user: { id: user.id, email: user.email, name: user.name } });
+    });
+  } catch (error: any) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: 'Login failed' });
+  }
+});
+
+// Verify email
+router.get('/verify-email/:token', (req, res) => {
+  try {
+    userDb.verifyEmail(req.params.token);
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:8080';
+    res.redirect(`${frontendUrl}/login?verified=true`);
+  } catch (error) {
+    res.status(400).json({ error: 'Invalid or expired token' });
+  }
+});
+
+// Request password reset
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const { email } = req.body;
+    const user = userDb.findByEmail(email);
+
+    if (!user) {
+      return res.json({ message: 'If that email exists, a reset link has been sent' });
+    }
+
+    const token = userDb.createPasswordResetToken(email);
+    console.log('Password reset token:', token);
+
+    // TODO: Send reset email
+
+    res.json({ message: 'If that email exists, a reset link has been sent' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to process request' });
+  }
+});
+
+// Reset password
+router.post('/reset-password', async (req, res) => {
+  try {
+    const { token, password } = req.body;
+
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
+    const success = await userDb.resetPassword(token, password);
+    if (!success) {
+      return res.status(400).json({ error: 'Invalid or expired token' });
+    }
+
+    res.json({ message: 'Password reset successfully' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to reset password' });
+  }
+});
+```
+
+#### 1.4 Update OAuth Routes (Gmail, Calendar, Asana)
+**File**: `backend/src/routes/auth.ts`
+
+Modify Google OAuth to be a Settings integration (not primary login):
+```typescript
+// Gmail Integration - triggered from Settings page
+router.get('/connect/gmail', requireAuth, passport.authenticate('google', {
+  scope: [
+    'https://www.googleapis.com/auth/gmail.readonly',
+    'https://www.googleapis.com/auth/gmail.send',
+    'https://www.googleapis.com/auth/gmail.modify'
+  ],
+  accessType: 'offline',
+  prompt: 'consent'
+}));
+
+router.get('/connect/gmail/callback',
+  requireAuth,
+  passport.authenticate('google', { failureRedirect: '/settings?error=gmail_failed' }),
+  (req, res) => {
+    // Store Gmail token
+    const user = req.user as any;
+    const { accessToken, refreshToken, profile } = req.authInfo;
+
+    tokenDb.upsert(user.id, 'google_gmail', {
+      provider_user_id: profile.id,
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expiry_date: Date.now() + 3600000,
+      scope: 'gmail'
+    });
+
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:8080';
+    res.redirect(`${frontendUrl}/settings?gmail=connected`);
+  }
+);
+
+// Calendar Integration
+router.get('/connect/calendar', requireAuth, passport.authenticate('google', {
+  scope: ['https://www.googleapis.com/auth/calendar.events'],
+  accessType: 'offline',
+  prompt: 'consent'
+}));
+
+router.get('/connect/calendar/callback',
+  requireAuth,
+  passport.authenticate('google', { failureRedirect: '/settings?error=calendar_failed' }),
+  (req, res) => {
+    const user = req.user as any;
+    const { accessToken, refreshToken, profile } = req.authInfo;
+
+    tokenDb.upsert(user.id, 'google_calendar', {
+      provider_user_id: profile.id,
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expiry_date: Date.now() + 3600000,
+      scope: 'calendar'
+    });
+
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:8080';
+    res.redirect(`${frontendUrl}/settings?calendar=connected`);
+  }
+);
+
+// Disconnect integration
+router.post('/disconnect/:provider', requireAuth, (req, res) => {
+  const user = req.user as any;
+  const provider = req.params.provider;
+
+  tokenDb.delete(user.id, provider);
+  res.json({ success: true });
+});
+
+// Get integration status
+router.get('/integrations/status', requireAuth, (req, res) => {
+  const user = req.user as any;
+
+  const gmail = tokenDb.findByUserAndProvider(user.id, 'google_gmail');
+  const calendar = tokenDb.findByUserAndProvider(user.id, 'google_calendar');
+  const asana = tokenDb.findByUserAndProvider(user.id, 'asana');
+
+  res.json({
+    gmail: !!gmail,
+    calendar: !!calendar,
+    asana: !!asana
+  });
+});
+```
+
+---
+
+### Phase 2: Frontend Login/Signup Pages (~1.5 hours)
+
+#### 2.1 Create Login Page
+**File**: `src/pages/Login.tsx`
+
+```typescript
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card } from '@/components/ui/card';
+import { useToast } from '@/hooks/use-toast';
+
+export default function Login() {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const res = await fetch('http://localhost:3001/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email, password })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Login failed');
+      }
+
+      toast({ title: 'Welcome back!', description: 'Logged in successfully' });
+      navigate('/dashboard');
+    } catch (error: any) {
+      toast({ title: 'Login failed', description: error.message, variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <Card className="w-full max-w-md p-8">
+        <h1 className="text-3xl font-bold mb-6">Login</h1>
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label className="text-sm font-medium">Email</label>
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium">Password</label>
+            <Input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+          <Button type="submit" className="w-full" disabled={loading}>
+            {loading ? 'Logging in...' : 'Login'}
+          </Button>
+        </form>
+        <div className="mt-4 text-center text-sm">
+          Don't have an account?{' '}
+          <a href="/signup" className="text-primary hover:underline">
+            Sign up
+          </a>
+        </div>
+      </Card>
+    </div>
+  );
+}
+```
+
+#### 2.2 Create Signup Page
+**File**: `src/pages/Signup.tsx`
+
+Similar to Login, with name field and POST to `/auth/signup`.
+
+#### 2.3 Update Settings Page
 **File**: `src/pages/Settings.tsx`
 
-Add integration status cards for each service:
-
+Add integration cards:
 ```typescript
 const [integrations, setIntegrations] = useState({
   gmail: false,
@@ -265,126 +569,66 @@ const [integrations, setIntegrations] = useState({
 });
 
 useEffect(() => {
-  // Check integration status
-  fetch('/api/integrations/status')
+  fetch('http://localhost:3001/auth/integrations/status', {
+    credentials: 'include'
+  })
     .then(res => res.json())
     .then(data => setIntegrations(data));
 }, []);
 
-// UI sections:
-// 1. Gmail: Show connected status, disconnect button
-// 2. Calendar: "Connect Google Calendar" button (or "Connected")
-// 3. Asana: "Connect Asana" button (or "Connected")
+// UI:
+<Card>
+  <h3>Gmail</h3>
+  {integrations.gmail ? (
+    <Button onClick={() => disconnect('google_gmail')}>Disconnect</Button>
+  ) : (
+    <Button onClick={() => window.location.href = 'http://localhost:3001/auth/connect/gmail'}>
+      Connect Gmail
+    </Button>
+  )}
+</Card>
+
+<Card>
+  <h3>Google Calendar</h3>
+  {integrations.calendar ? (
+    <Button onClick={() => disconnect('google_calendar')}>Disconnect</Button>
+  ) : (
+    <Button onClick={() => window.location.href = 'http://localhost:3001/auth/connect/calendar'}>
+      Connect Calendar
+    </Button>
+  )}
+</Card>
 ```
 
-**Files to modify**:
+---
+
+### Phase 3: Asana Integration (~1 hour)
+
+Same as before - add Asana OAuth strategy, routes, service.
+
+---
+
+### Phase 4: Testing (~30 min)
+
+- Test signup → verification → login
+- Test password reset
+- Test connecting/disconnecting integrations
+- Test multi-user isolation
+
+---
+
+## Total Time: ~4 hours
+
+**Files to Create/Modify**:
+- `backend/src/config/database.ts` - Schema + user/token methods
+- `backend/src/routes/auth.ts` - Signup, login, OAuth integration routes
+- `src/pages/Login.tsx` - NEW
+- `src/pages/Signup.tsx` - NEW
 - `src/pages/Settings.tsx` - Add integration cards
-- `backend/src/routes/auth.ts` - Add `/api/integrations/status` endpoint
+- `src/App.tsx` - Add Login/Signup routes
 
 ---
 
-## Implementation Order
+## Next Steps
 
-### Phase 1: Database Foundation (~15 min)
-1. ✅ Add `provider` column to `oauth_tokens`
-2. ✅ Update `tokenDb` methods (findByUserAndProvider, upsert, delete)
-3. ✅ Migrate existing tokens to `provider='google_gmail'`
-
-### Phase 2: Google Calendar (~30 min)
-1. ✅ Add Calendar scopes to Google OAuth
-2. ✅ Create `calendarService`
-3. ✅ Wire into `actionExecutor.executeCalendar()`
-4. ✅ Update Settings UI to show Calendar connection status
-
-### Phase 3: Asana Integration (~45 min)
-1. ✅ Setup Asana OAuth app
-2. ✅ Add Asana strategy to Passport
-3. ✅ Add Asana routes (`/auth/asana`, `/auth/asana/callback`)
-4. ✅ Create `asanaService`
-5. ✅ Wire into `actionExecutor.executeTask()`
-6. ✅ Update Settings UI with "Connect Asana" button
-
-### Phase 4: Testing & Polish (~30 min)
-1. ✅ Test multi-user isolation (User A can't see User B's data)
-2. ✅ Test token refresh for all providers
-3. ✅ Test disconnect flows
-4. ✅ Add error handling for expired/invalid tokens
-5. ✅ Update docs
-
-**Total Time**: ~2 hours
-
----
-
-## Security Considerations
-
-### ✅ Already Handled
-- Session-based auth with httpOnly cookies
-- Per-user data isolation via `user_id` foreign keys
-- OAuth tokens encrypted at rest (SQLite file permissions)
-- CSRF protection via session
-
-### Additional Safeguards
-- **Token encryption**: Consider encrypting tokens in database (optional, adds complexity)
-- **Scope validation**: Only request minimal required scopes
-- **Token rotation**: Implement automatic refresh token rotation
-- **Rate limiting**: Add rate limits to OAuth endpoints
-
----
-
-## Migration Strategy
-
-### Backward Compatibility
-Since `oauth_tokens` already exists with data, we need a migration:
-
-```sql
--- Step 1: Add new columns (allows NULLs initially)
-ALTER TABLE oauth_tokens ADD COLUMN provider TEXT;
-ALTER TABLE oauth_tokens ADD COLUMN provider_user_id TEXT;
-
--- Step 2: Migrate existing data
-UPDATE oauth_tokens SET provider = 'google_gmail' WHERE provider IS NULL;
-
--- Step 3: Make provider NOT NULL
--- (SQLite doesn't support ALTER COLUMN, so we'd need to recreate table)
--- For now, enforce in code
-```
-
-**Files to modify**:
-- `backend/src/config/database.ts` - Add migration function
-
----
-
-## Testing Checklist
-
-### Multi-User Testing
-- [ ] User A connects Gmail → sees their emails only
-- [ ] User B connects Gmail → sees their emails only
-- [ ] User A connects Asana → can create tasks
-- [ ] User B doesn't have Asana → sees "Connect Asana" message
-- [ ] User A disconnects Asana → tokens deleted
-- [ ] User A reconnects Asana → new tokens stored
-
-### Token Refresh Testing
-- [ ] Gmail token expires → auto-refreshes
-- [ ] Calendar token expires → auto-refreshes
-- [ ] Asana token expires → user re-authenticates
-
-### Error Handling
-- [ ] User tries to use Calendar without connecting → clear error
-- [ ] User tries to use Asana without connecting → clear error
-- [ ] OAuth fails → user sees error message, can retry
-
----
-
-## Future Enhancements
-
-### Additional Integrations
-- **Todoist**: Alternative to Asana for task management
-- **Slack**: Send summaries, notifications
-- **Microsoft 365**: Outlook, Teams, OneDrive
-- **Linear**: Engineering task management
-
-### Advanced Features
-- **Multi-account support**: Multiple Gmail accounts per user
-- **Team features**: Shared patterns, team inbox
-- **Workspace isolation**: Separate data per workspace/org
+Once you confirm this is the approach you want, we can implement it phase by phase!
