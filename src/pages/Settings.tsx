@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Mail, Calendar, CheckSquare, Info } from "lucide-react";
+import { ArrowLeft, Mail, Calendar, CheckSquare, Info, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,32 +30,36 @@ const Settings = () => {
   const [isEditingFolders, setIsEditingFolders] = useState(false);
   const [tempFolderMappings, setTempFolderMappings] = useState(folderMappings);
 
-  // Check session on mount and handle OAuth callback
+  // Check integration status on mount and handle OAuth callback
   useEffect(() => {
-    const checkSession = async () => {
+    const checkIntegrationStatus = async () => {
       try {
-        const data = await api.auth.getSession();
-        if (data.authenticated) {
-          setConnections(prev => ({ ...prev, Email: true }));
-        }
+        const status = await api.auth.getIntegrationStatus();
+        setConnections({
+          Email: status.gmail || false,
+          Calendar: status.calendar || false,
+          Tasks: status.asana || false,
+        });
       } catch (error) {
-        console.error('Failed to check session:', error);
+        console.error('Failed to check integration status:', error);
       }
     };
 
-    checkSession();
+    checkIntegrationStatus();
 
     // Handle OAuth callback
-    const authStatus = searchParams.get('auth');
-    if (authStatus === 'success') {
+    const gmailStatus = searchParams.get('gmail');
+    const errorStatus = searchParams.get('error');
+
+    if (gmailStatus === 'connected') {
       toast({
         title: "Connected!",
         description: "Successfully connected your Gmail account.",
       });
-      setConnections(prev => ({ ...prev, Email: true }));
+      checkIntegrationStatus(); // Refresh status
       // Clean up URL
       window.history.replaceState({}, '', '/settings');
-    } else if (authStatus === 'failed') {
+    } else if (errorStatus === 'gmail_failed') {
       toast({
         title: "Connection Failed",
         description: "Failed to connect your Gmail account. Please try again.",
@@ -68,8 +72,8 @@ const Settings = () => {
 
   const handleConnect = (service: ServiceName) => {
     if (service === 'Email') {
-      // Initiate real OAuth flow
-      api.auth.initiateGoogleOAuth();
+      // Initiate Gmail integration OAuth flow
+      api.auth.connectGmail();
     } else {
       // Other services not yet implemented
       toast({
@@ -82,7 +86,7 @@ const Settings = () => {
   const handleDisconnect = async (service: ServiceName) => {
     if (service === 'Email') {
       try {
-        await api.auth.logout();
+        await api.auth.disconnectIntegration('google_gmail');
         setConnections(prev => ({ ...prev, Email: false }));
         toast({
           title: "Disconnected",
@@ -121,6 +125,23 @@ const Settings = () => {
   const handleCancelFolderEdit = () => {
     setTempFolderMappings(folderMappings);
     setIsEditingFolders(false);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.auth.logout();
+      toast({
+        title: "Logged out",
+        description: "You have been successfully logged out.",
+      });
+      navigate("/login");
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to log out. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -421,12 +442,37 @@ const Settings = () => {
         </div>
 
         {/* Storage Info */}
-        <Alert className="bg-secondary-light border-secondary">
+        <Alert className="bg-secondary-light border-secondary mb-8">
           <Info className="h-4 w-4 text-secondary" />
           <AlertDescription className="text-foreground">
             Your settings and business context are stored securely and used only to personalize your AI assistant's recommendations.
           </AlertDescription>
         </Alert>
+
+        {/* Account Section */}
+        <div className="mb-8">
+          <h2 className="text-2xl font-semibold text-foreground mb-4">
+            Account
+          </h2>
+          <Card className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-semibold text-foreground mb-1">Sign Out</h3>
+                <p className="text-sm text-muted-foreground">
+                  Log out of your Kindred Mind Assist account
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                onClick={handleLogout}
+                className="text-destructive border-destructive hover:bg-destructive hover:text-destructive-foreground"
+              >
+                <LogOut className="h-4 w-4 mr-2" />
+                Log Out
+              </Button>
+            </div>
+          </Card>
+        </div>
       </div>
     </div>
   );

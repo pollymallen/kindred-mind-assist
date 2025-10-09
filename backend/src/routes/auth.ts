@@ -160,6 +160,8 @@ router.post('/reset-password', async (req, res) => {
 // Connect Gmail - requires authentication
 router.get('/connect/gmail', requireAuth, passport.authenticate('google', {
   scope: [
+    'profile',
+    'email',
     'https://www.googleapis.com/auth/gmail.readonly',
     'https://www.googleapis.com/auth/gmail.send',
     'https://www.googleapis.com/auth/gmail.modify'
@@ -168,12 +170,29 @@ router.get('/connect/gmail', requireAuth, passport.authenticate('google', {
   prompt: 'consent'
 }));
 
-// Gmail OAuth callback
+// Gmail OAuth callback (new endpoint)
 router.get(
   '/connect/gmail/callback',
-  requireAuth,
   passport.authenticate('google', { failureRedirect: '/settings?error=gmail_failed' }),
   (req, res) => {
+    // Check if user is authenticated after OAuth
+    if (!req.isAuthenticated()) {
+      return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:8080'}/settings?error=not_logged_in`);
+    }
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:8080';
+    res.redirect(`${frontendUrl}/settings?gmail=connected`);
+  }
+);
+
+// Legacy OAuth callback (for old Google Console config)
+router.get(
+  '/google/callback',
+  passport.authenticate('google', { failureRedirect: '/settings?error=gmail_failed' }),
+  (req, res) => {
+    // Check if user is authenticated after OAuth
+    if (!req.isAuthenticated()) {
+      return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:8080'}/settings?error=not_logged_in`);
+    }
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:8080';
     res.redirect(`${frontendUrl}/settings?gmail=connected`);
   }
@@ -229,17 +248,13 @@ router.get('/session', (req, res) => {
 
 // Logout
 router.post('/logout', (req, res) => {
-  const userId = (req.user as any)?.id;
-
   req.logout((err) => {
     if (err) {
       return res.status(500).json({ error: 'Logout failed' });
     }
 
-    // Optionally delete tokens on logout
-    if (userId) {
-      tokenDb.delete(userId);
-    }
+    // Don't delete OAuth tokens - they should persist between sessions
+    // Users can manually disconnect integrations in Settings if needed
 
     res.json({ message: 'Logged out successfully' });
   });

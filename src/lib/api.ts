@@ -14,9 +14,26 @@ export const api = {
       return res.json();
     },
 
-    initiateGoogleOAuth: () => {
-      // Redirect to backend OAuth endpoint
-      window.location.href = `${API_BASE_URL}/auth/google`;
+    connectGmail: () => {
+      // Redirect to Gmail OAuth integration endpoint
+      window.location.href = `${API_BASE_URL}/auth/connect/gmail`;
+    },
+
+    getIntegrationStatus: async () => {
+      const res = await fetch(`${API_BASE_URL}/auth/integrations/status`, {
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error('Failed to get integration status');
+      return res.json();
+    },
+
+    disconnectIntegration: async (provider: string) => {
+      const res = await fetch(`${API_BASE_URL}/auth/disconnect/${provider}`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error(`Failed to disconnect ${provider}`);
+      return res.json();
     },
 
     logout: async () => {
