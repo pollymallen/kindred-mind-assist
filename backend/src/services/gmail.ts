@@ -14,9 +14,9 @@ export class GmailService {
 
   // Set credentials from stored tokens
   private async setCredentials(userId: number) {
-    const tokenRecord: any = tokenDb.findByUserId(userId);
+    const tokenRecord: any = tokenDb.findByUserAndProvider(userId, 'google_gmail');
     if (!tokenRecord) {
-      throw new Error('No OAuth tokens found for user');
+      throw new Error('Gmail not connected. Please connect Gmail in Settings.');
     }
 
     this.oauth2Client.setCredentials({
@@ -29,7 +29,8 @@ export class GmailService {
     // Handle token refresh
     this.oauth2Client.on('tokens', (tokens) => {
       if (tokens.access_token) {
-        tokenDb.upsert(userId, {
+        tokenDb.upsert(userId, 'google_gmail', {
+          provider_user_id: tokenRecord.provider_user_id,
           access_token: tokens.access_token,
           refresh_token: tokens.refresh_token || tokenRecord.refresh_token,
           expiry_date: tokens.expiry_date ?? undefined

@@ -2,6 +2,8 @@ import Database from 'better-sqlite3';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { mkdirSync } from 'fs';
+import bcrypt from 'bcrypt';
+import crypto from 'crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -21,10 +23,14 @@ export function initializeDatabase() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      google_id TEXT UNIQUE NOT NULL,
-      email TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
       name TEXT,
       picture TEXT,
+      email_verified BOOLEAN DEFAULT 0,
+      email_verification_token TEXT,
+      password_reset_token TEXT,
+      password_reset_expires INTEGER,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -32,6 +38,8 @@ export function initializeDatabase() {
     CREATE TABLE IF NOT EXISTS oauth_tokens (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
+      provider TEXT NOT NULL,
+      provider_user_id TEXT,
       access_token TEXT NOT NULL,
       refresh_token TEXT,
       token_type TEXT DEFAULT 'Bearer',
@@ -39,7 +47,8 @@ export function initializeDatabase() {
       scope TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      UNIQUE(user_id, provider)
     );
 
     CREATE TABLE IF NOT EXISTS action_audit_log (
@@ -97,8 +106,9 @@ export function initializeDatabase() {
       UNIQUE(user_id, pattern_type, pattern_value)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id);
+    CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
     CREATE INDEX IF NOT EXISTS idx_oauth_tokens_user_id ON oauth_tokens(user_id);
+    CREATE INDEX IF NOT EXISTS idx_oauth_tokens_user_provider ON oauth_tokens(user_id, provider);
     CREATE INDEX IF NOT EXISTS idx_action_audit_log_user_id ON action_audit_log(user_id);
     CREATE INDEX IF NOT EXISTS idx_action_audit_log_email_id ON action_audit_log(email_id);
     CREATE INDEX IF NOT EXISTS idx_user_action_patterns_user_id ON user_action_patterns(user_id);
@@ -114,16 +124,70 @@ export const userDb = {
     return db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   },
 
-  findByGoogleId: (googleId: string) => {
-    return db.prepare('SELECT * FROM users WHERE google_id = ?').get(googleId);
+  findByEmail: (email: string) => {
+    return db.prepare('SELECT * FROM users WHERE email = ?').get(email);
   },
 
-  create: (googleId: string, email: string, name?: string, picture?: string) => {
+  createWithPassword: async (email: string, password: string, name?: string) => {
+    const passwordHash = await bcrypt.hash(password, 10);
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+
     const result = db.prepare(`
-      INSERT INTO users (google_id, email, name, picture)
+      INSERT INTO users (email, password_hash, name, email_verification_token)
       VALUES (?, ?, ?, ?)
-    `).run(googleId, email, name, picture);
-    return result.lastInsertRowid;
+    `).run(email, passwordHash, name, verificationToken);
+
+    return { id: result.lastInsertRowid as number, verificationToken };
+  },
+
+  verifyPassword: async (email: string, password: string) => {
+    const user: any = userDb.findByEmail(email);
+    if (!user) return null;
+
+    const valid = await bcrypt.compare(password, user.password_hash);
+    return valid ? user : null;
+  },
+
+  verifyEmail: (token: string) => {
+    db.prepare(`
+      UPDATE users
+      SET email_verified = 1, email_verification_token = NULL
+      WHERE email_verification_token = ?
+    `).run(token);
+  },
+
+  createPasswordResetToken: (email: string) => {
+    const token = crypto.randomBytes(32).toString('hex');
+    const expires = Date.now() + 3600000; // 1 hour
+
+    db.prepare(`
+      UPDATE users
+      SET password_reset_token = ?, password_reset_expires = ?
+      WHERE email = ?
+    `).run(token, expires, email);
+
+    return token;
+  },
+
+  resetPassword: async (token: string, newPassword: string) => {
+    const user: any = db.prepare(`
+      SELECT * FROM users
+      WHERE password_reset_token = ?
+      AND password_reset_expires > ?
+    `).get(token, Date.now());
+
+    if (!user) return false;
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    db.prepare(`
+      UPDATE users
+      SET password_hash = ?,
+          password_reset_token = NULL,
+          password_reset_expires = NULL
+      WHERE id = ?
+    `).run(passwordHash, user.id);
+
+    return true;
   },
 
   update: (id: number, data: { email?: string; name?: string; picture?: string }) => {
@@ -145,18 +209,31 @@ export const userDb = {
 
 // OAuth token operations
 export const tokenDb = {
-  findByUserId: (userId: number) => {
-    return db.prepare('SELECT * FROM oauth_tokens WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').get(userId);
+  // Find by user and provider
+  findByUserAndProvider: (userId: number, provider: string) => {
+    return db.prepare(`
+      SELECT * FROM oauth_tokens
+      WHERE user_id = ? AND provider = ?
+      ORDER BY created_at DESC
+      LIMIT 1
+    `).get(userId, provider);
   },
 
-  upsert: (userId: number, tokens: {
+  // Legacy method for backward compatibility (finds google_gmail by default)
+  findByUserId: (userId: number) => {
+    return tokenDb.findByUserAndProvider(userId, 'google_gmail');
+  },
+
+  // Upsert token for specific provider
+  upsert: (userId: number, provider: string, data: {
+    provider_user_id?: string;
     access_token: string;
     refresh_token?: string;
     token_type?: string;
     expiry_date?: number;
     scope?: string;
   }) => {
-    const existing = tokenDb.findByUserId(userId);
+    const existing = tokenDb.findByUserAndProvider(userId, provider);
 
     if (existing) {
       db.prepare(`
@@ -166,33 +243,43 @@ export const tokenDb = {
             token_type = ?,
             expiry_date = ?,
             scope = ?,
+            provider_user_id = ?,
             updated_at = CURRENT_TIMESTAMP
-        WHERE user_id = ?
+        WHERE user_id = ? AND provider = ?
       `).run(
-        tokens.access_token,
-        tokens.refresh_token,
-        tokens.token_type || 'Bearer',
-        tokens.expiry_date,
-        tokens.scope,
-        userId
+        data.access_token,
+        data.refresh_token,
+        data.token_type || 'Bearer',
+        data.expiry_date,
+        data.scope,
+        data.provider_user_id,
+        userId,
+        provider
       );
     } else {
       db.prepare(`
-        INSERT INTO oauth_tokens (user_id, access_token, refresh_token, token_type, expiry_date, scope)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO oauth_tokens (user_id, provider, provider_user_id, access_token, refresh_token, token_type, expiry_date, scope)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         userId,
-        tokens.access_token,
-        tokens.refresh_token,
-        tokens.token_type || 'Bearer',
-        tokens.expiry_date,
-        tokens.scope
+        provider,
+        data.provider_user_id,
+        data.access_token,
+        data.refresh_token,
+        data.token_type || 'Bearer',
+        data.expiry_date,
+        data.scope
       );
     }
   },
 
-  delete: (userId: number) => {
-    db.prepare('DELETE FROM oauth_tokens WHERE user_id = ?').run(userId);
+  // Delete tokens - can specify provider or delete all for user
+  delete: (userId: number, provider?: string) => {
+    if (provider) {
+      db.prepare('DELETE FROM oauth_tokens WHERE user_id = ? AND provider = ?').run(userId, provider);
+    } else {
+      db.prepare('DELETE FROM oauth_tokens WHERE user_id = ?').run(userId);
+    }
   }
 };
 
