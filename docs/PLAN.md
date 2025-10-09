@@ -3,10 +3,13 @@
 ## Overview
 Kindred Mind Assist - Email and task management application with AI-powered email draft generation
 
-## Current State (2025-10-08)
+## Current State (2025-10-09)
 
 ### ✅ Completed Features
-- **Gmail OAuth Integration**: End-to-end authentication working
+- **Email/Password Authentication**: Full user account system with signup, login, logout
+- **Protected Routes**: All authenticated pages redirect to login when not authenticated
+- **Gmail OAuth Integration**: OAuth as secondary integration (not primary login)
+- **Persistent OAuth Tokens**: Tokens stored in database, survive logout/login cycles
 - **Email Draft Queue**:
   - Fetches real unread emails from Gmail API
   - **Hybrid email classification** - filters emails that don't need replies
@@ -48,41 +51,54 @@ Kindred Mind Assist - Email and task management application with AI-powered emai
 
 ### 📋 Backlog / Next Steps
 
-#### Immediate Priority: Multi-Service OAuth (See docs/AUTHENTICATION_PLAN.md)
-**Goal**: Each user can connect their own Gmail, Calendar, and Asana accounts
+#### ✅ Phase 0: Authentication Foundation **COMPLETED 2025-10-09**
+- ✅ Email/password authentication as primary login
+- ✅ Gmail OAuth as secondary integration
+- ✅ Database schema with multi-provider OAuth support
+- ✅ Protected routes with authentication middleware
+- ✅ Persistent OAuth tokens (survive logout/login)
+- ✅ Logout functionality in Settings
 
-**Current State**:
-- ✅ Per-user architecture already in place
-- ✅ Gmail OAuth working per-user
-- ⚠️  Need to support multiple OAuth providers per user
+#### Phase 1: Email Flow Optimization **NEXT UP**
+**Goal**: Improve email processing speed, reliability, and user experience
 
-**Implementation Phases** (~2 hours total):
-1. **Phase 1: Database Foundation** (~15 min)
-   - Add `provider` field to `oauth_tokens` table
-   - Support providers: `google_gmail`, `google_calendar`, `asana`
-   - Update `tokenDb` methods to handle provider param
+Potential improvements:
+- **Performance**: Parallel processing of email classifications
+- **UX**: Loading states, skeleton screens, error recovery
+- **Smart Features**:
+  - Batch operations (mark all as read, skip all newsletters)
+  - Custom filtering rules in Settings
+  - Email preview/full view
+  - Search and filter in email queue
+- **Data**: Show email statistics (response time, action distribution)
+- **Settings Integration**: Use Business Context for better AI suggestions
 
-2. **Phase 2: Google Calendar** (~30 min)
-   - Add Calendar scopes to existing Google OAuth
-   - Create `calendarService` (similar to `gmailService`)
-   - Wire into `actionExecutor.executeCalendar()`
-   - Update Settings UI to show connection status
+#### Phase 2: Google Calendar Integration (~30 min)
+**Goal**: Enable calendar event creation from emails
 
-3. **Phase 3: Asana Integration** (~45 min)
-   - Setup Asana OAuth app (get client ID/secret)
-   - Add Asana Passport strategy
-   - Create Asana OAuth routes (`/auth/asana`, `/auth/asana/callback`)
-   - Create `asanaService`
-   - Wire into `actionExecutor.executeTask()`
-   - Add "Connect Asana" button to Settings
+- Add Calendar OAuth flow (separate from Gmail)
+- Create `calendarService` for event creation
+- Wire into `actionExecutor.executeCalendar()`
+- Update Settings UI to show Calendar connection status
+- Handle calendar action suggestions from emails
 
-4. **Phase 4: Testing & Polish** (~30 min)
-   - Multi-user isolation testing
-   - Token refresh testing
-   - Disconnect flows
-   - Error handling for missing integrations
+#### Phase 3: Asana Integration (~45 min)
+**Goal**: Enable task creation from emails
 
-**See `docs/AUTHENTICATION_PLAN.md` for detailed implementation steps**
+- Setup Asana OAuth app (get client ID/secret)
+- Add Asana Passport strategy
+- Create Asana OAuth routes (`/auth/asana`, `/auth/asana/callback`)
+- Create `asanaService` for task creation
+- Wire into `actionExecutor.executeTask()`
+- Add "Connect Asana" button to Settings
+- Handle task action suggestions from emails
+
+#### Phase 4: Testing & Polish (~30 min)
+- Multi-user isolation testing
+- Token refresh testing
+- Disconnect flows for all integrations
+- Error handling for missing integrations
+- End-to-end workflow testing
 
 #### Other High Priority
 1. **Settings Integration** - Pass user preferences (Business Context, Communication Preferences) to AI
@@ -92,4 +108,13 @@ Kindred Mind Assist - Email and task management application with AI-powered emai
 5. **Tests** - Unit tests for critical paths
 
 ### 🎯 Current Focus
-Multi-action UI complete. **Next**: Multi-service OAuth architecture (Gmail + Calendar + Asana per-user). See `docs/AUTHENTICATION_PLAN.md` for implementation roadmap.
+✅ **Phase 0 Complete**: Email/password authentication with persistent OAuth tokens!
+
+**Next Up: Phase 1** - Email Flow Optimization
+Focus on improving the core email processing experience:
+- Better performance and loading states
+- Enhanced UX with batch operations and filtering
+- Integration with user preferences from Settings
+- Email statistics and insights
+
+Then: Phase 2 (Calendar) → Phase 3 (Asana) → Phase 4 (Testing & Polish)
