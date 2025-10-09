@@ -15,8 +15,13 @@ Kindred Mind Assist - Email and task management application with AI-powered emai
     - Shows classification reasoning in UI
   - **AI-powered action suggestions**: reply, forward, label, calendar, task, skip
   - **Real AI draft generation** using GPT-4o-mini with tone support
-  - Send replies via Gmail API with threading support
-  - Mark emails as read functionality
+  - **Multi-action workflow** - UI supports all 6 action types:
+    - **Reply**: Draft editing, tone selection, send with threading
+    - **Forward**: Recipient picker, optional note, forward with context
+    - **Label**: Auto-apply suggested labels, archive from inbox
+    - **Calendar**: Event preview (integration coming soon)
+    - **Task**: Task details preview (integration coming soon)
+    - **Skip**: Mark as read, no action
   - Edit drafts before sending
   - **Audit trail logging** - all actions logged with AI vs user decisions
 - **Backend API**:
@@ -42,14 +47,13 @@ Kindred Mind Assist - Email and task management application with AI-powered emai
 - **Auth**: OAuth 2.0 with Google
 
 ### 📋 Backlog / Next Steps
-1. **Complete Multi-Action Support** - Wire up forward/label/calendar/task UI flows (currently only reply works end-to-end)
+1. **Settings Integration** - Pass user preferences (Business Context, Communication Preferences) to AI
 2. **Pattern Learning UI** - Surface learned patterns to user, allow manual pattern creation
-3. **Settings Integration** - Pass user preferences (Business Context, Communication Preferences) to AI
-4. **Google Calendar Integration** - OAuth + calendar invites queue + execute calendar actions
-5. **Task Manager Integration** - Asana/Todoist for task action execution
-6. **Dashboard Real Data** - Wire up stats from Gmail/Calendar/Audit APIs
-7. **Error Handling** - Add error boundaries, retry logic
-8. **Tests** - Unit tests for critical paths
+3. **Google Calendar Integration** - OAuth + calendar invites queue + actually create calendar events
+4. **Task Manager Integration** - Asana/Todoist integration to actually create tasks
+5. **Dashboard Real Data** - Wire up stats from Gmail/Calendar/Audit APIs
+6. **Error Handling** - Add error boundaries, retry logic
+7. **Tests** - Unit tests for critical paths
 
 ### 🎯 Current Focus
-Audit trail integration complete. Next: Multi-action support or Settings integration.
+Multi-action UI complete (reply/forward/label work end-to-end, calendar/task show placeholders). Next: Settings integration to improve AI quality.

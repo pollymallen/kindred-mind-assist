@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import IntegrationBanner from "@/components/IntegrationBanner";
 import EmptyState from "@/components/EmptyState";
 import { Email } from "@/data/mockData";
@@ -21,6 +22,10 @@ const EmailQueue = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editedDraft, setEditedDraft] = useState("");
   const [sendingId, setSendingId] = useState<string | null>(null);
+
+  // Forward action state
+  const [forwardRecipient, setForwardRecipient] = useState("");
+  const [forwardNote, setForwardNote] = useState("");
 
   // Fetch emails on mount
   useEffect(() => {
@@ -195,9 +200,39 @@ const EmailQueue = () => {
     setEditedDraft("");
   };
 
-  const handleSend = async (email: Email) => {
+  const handleExecuteAction = async (email: Email, action?: string, metadata?: any) => {
     try {
       setSendingId(email.id);
+
+      const actionToExecute = action || email.recommendation?.action || 'reply';
+
+      // Build metadata based on action type
+      let actionMetadata = metadata;
+      if (!actionMetadata) {
+        if (actionToExecute === 'reply') {
+          actionMetadata = {
+            draft: email.draft || '',
+            tone: email.tone
+          };
+        } else if (actionToExecute === 'forward') {
+          if (!forwardRecipient) {
+            throw new Error('Please enter a recipient email address');
+          }
+          actionMetadata = {
+            to: [forwardRecipient],
+            note: forwardNote
+          };
+        } else if (actionToExecute === 'label') {
+          const labels = email.recommendation?.suggestedLabels || [];
+          if (labels.length === 0) {
+            throw new Error('No labels to apply');
+          }
+          actionMetadata = {
+            labels,
+            removeFromInbox: true
+          };
+        }
+      }
 
       // Execute action with audit trail
       const result = await actionApi.executeAction({
@@ -206,11 +241,8 @@ const EmailQueue = () => {
         emailFrom: email.from,
         emailSubject: email.subject,
         emailSnippet: email.snippet,
-        action: 'reply',
-        metadata: {
-          draft: email.draft || '',
-          tone: email.tone
-        },
+        action: actionToExecute,
+        metadata: actionMetadata,
         aiRecommendation: email.recommendation
       });
 
@@ -221,17 +253,30 @@ const EmailQueue = () => {
       // Mark as read
       await gmailApi.markAsRead(email.id);
 
+      // Success messages based on action
+      const successMessages: Record<string, string> = {
+        reply: `Reply sent to ${email.from}`,
+        forward: `Email forwarded to ${forwardRecipient}`,
+        label: `Labels applied: ${(actionMetadata?.labels || []).join(', ')}`,
+        calendar: 'Event details saved (Calendar integration coming soon)',
+        task: 'Task details saved (Task manager integration coming soon)'
+      };
+
       toast({
-        title: "Email sent! ✅",
-        description: `Reply sent to ${email.from}`
+        title: actionToExecute === 'reply' ? "Email sent! ✅" : "Action completed! ✅",
+        description: successMessages[actionToExecute] || 'Action completed'
       });
+
+      // Clear forward state
+      setForwardRecipient('');
+      setForwardNote('');
 
       // Remove from queue
       setEmails(emails.filter(e => e.id !== email.id));
     } catch (error: any) {
-      console.error('Failed to send email:', error);
+      console.error('Failed to execute action:', error);
       toast({
-        title: "Failed to send email",
+        title: "Action failed",
         description: error.message,
         variant: "destructive"
       });
@@ -451,12 +496,43 @@ const EmailQueue = () => {
                     </>
                   )}
 
+                  {email.recommendation?.action === 'forward' && (
+                    <div className="mb-4 space-y-3">
+                      <h3 className="font-semibold text-foreground">Forward Email</h3>
+                      <div className="space-y-2">
+                        <div>
+                          <label className="text-sm text-muted-foreground">To (email address)</label>
+                          <Input
+                            type="email"
+                            placeholder="recipient@example.com"
+                            value={forwardRecipient}
+                            onChange={(e) => setForwardRecipient(e.target.value)}
+                            className="mt-1"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm text-muted-foreground">Add note (optional)</label>
+                          <Textarea
+                            placeholder="FYI - thought this might be relevant..."
+                            value={forwardNote}
+                            onChange={(e) => setForwardNote(e.target.value)}
+                            className="mt-1 min-h-[80px]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {email.recommendation?.action === 'label' && (
                     <div className="mb-4 p-4 bg-secondary-light border border-secondary rounded-lg">
-                      <p className="text-sm text-foreground mb-2">Suggested labels:</p>
+                      <h3 className="font-semibold text-foreground mb-2">Apply Labels & Archive</h3>
+                      <p className="text-sm text-muted-foreground mb-3">
+                        This email will be labeled and removed from your inbox.
+                      </p>
                       <div className="flex flex-wrap gap-2">
                         {email.recommendation.suggestedLabels?.map((label: string) => (
                           <Badge key={label} variant="default">
+                            <Tag className="h-3 w-3 mr-1" />
                             {label}
                           </Badge>
                         ))}
@@ -464,12 +540,46 @@ const EmailQueue = () => {
                     </div>
                   )}
 
-                  {['forward', 'calendar', 'task'].includes(email.recommendation?.action || '') && (
+                  {email.recommendation?.action === 'calendar' && (
                     <div className="mb-4 p-4 bg-secondary-light border border-secondary rounded-lg">
-                      <p className="text-sm text-muted-foreground">
-                        {email.recommendation?.action === 'forward' && 'This email should be forwarded to someone else.'}
-                        {email.recommendation?.action === 'calendar' && 'This appears to be a meeting or event invitation.'}
-                        {email.recommendation?.action === 'task' && 'This email contains action items that should be tracked.'}
+                      <h3 className="font-semibold text-foreground mb-2">
+                        <Calendar className="h-4 w-4 inline mr-2" />
+                        Calendar Event
+                      </h3>
+                      <p className="text-sm text-muted-foreground mb-3">
+                        This appears to be a meeting or event invitation.
+                      </p>
+                      {email.recommendation.metadata && typeof email.recommendation.metadata === 'object' && 'title' in email.recommendation.metadata && (
+                        <div className="space-y-1 text-sm">
+                          <p><strong>Title:</strong> {email.recommendation.metadata.title as string}</p>
+                          {'startTime' in email.recommendation.metadata && <p><strong>Start:</strong> {email.recommendation.metadata.startTime as string}</p>}
+                          {'location' in email.recommendation.metadata && <p><strong>Location:</strong> {email.recommendation.metadata.location as string}</p>}
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground mt-3 italic">
+                        Note: Google Calendar integration coming soon. This will save the event details.
+                      </p>
+                    </div>
+                  )}
+
+                  {email.recommendation?.action === 'task' && (
+                    <div className="mb-4 p-4 bg-secondary-light border border-secondary rounded-lg">
+                      <h3 className="font-semibold text-foreground mb-2">
+                        <CheckSquare className="h-4 w-4 inline mr-2" />
+                        Create Task
+                      </h3>
+                      <p className="text-sm text-muted-foreground mb-3">
+                        This email contains action items that should be tracked.
+                      </p>
+                      {email.recommendation.metadata && typeof email.recommendation.metadata === 'object' && 'title' in email.recommendation.metadata && (
+                        <div className="space-y-1 text-sm">
+                          <p><strong>Task:</strong> {email.recommendation.metadata.title as string}</p>
+                          {'description' in email.recommendation.metadata && <p className="text-muted-foreground">{email.recommendation.metadata.description as string}</p>}
+                          {'dueDate' in email.recommendation.metadata && <p><strong>Due:</strong> {email.recommendation.metadata.dueDate as string}</p>}
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground mt-3 italic">
+                        Note: Task manager integration (Asana, Todoist) coming soon. This will save the task details.
                       </p>
                     </div>
                   )}
@@ -483,7 +593,7 @@ const EmailQueue = () => {
                         <Button
                           className="flex-1"
                           variant={config.variant}
-                          onClick={() => handleSend(email)}
+                          onClick={() => handleExecuteAction(email)}
                           disabled={sendingId === email.id || editingId === email.id}
                         >
                           {sendingId === email.id ? (

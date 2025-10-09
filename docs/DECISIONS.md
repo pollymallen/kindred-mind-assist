@@ -71,9 +71,9 @@
   - backend/src/services/actionExecutor.ts: Handles execution of all action types
   - Frontend: Dynamic action buttons based on AI recommendation
 - **Current State**:
-  - reply and skip actions fully integrated end-to-end
-  - forward/label/calendar/task have backend support but need UI implementation
-- **Status**: Active (partial)
+  - reply, forward, label, skip: Fully functional end-to-end with UI
+  - calendar, task: UI shows AI-suggested details with placeholder messages (awaiting Calendar/Task Manager OAuth)
+- **Status**: Active
 
 ---
 _Format for future entries:_

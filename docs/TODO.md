@@ -1,7 +1,7 @@
 # TODO
 
 ## Active Tasks
-- [ ] Choose next feature: Multi-action support OR Settings integration
+- [ ] Settings Integration - Pass user context to AI
 
 ## Completed (2025-10-08)
 - [x] Fix Gmail OAuth malformed request error
@@ -18,11 +18,12 @@
 - [x] Integrate audit trail logging into EmailQueue
 - [x] Wire actionApi.executeAction for reply/skip actions
 - [x] Fix TypeScript build errors in backend
+- [x] Complete multi-action UI (forward, label, calendar, task)
+- [x] Wire all action types through executeAction with audit trail
 
 ## Backlog (Priority Order)
 
 ### High Priority
-- [ ] Complete forward/label/calendar/task action UI flows in EmailQueue
 - [ ] Connect Settings preferences to AI (pass Business Context & Communication Preferences)
 - [ ] Add pattern learning UI (show learned patterns, allow manual creation)
 - [ ] Improve error handling with retry logic
