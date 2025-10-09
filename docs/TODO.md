@@ -1,7 +1,11 @@
 # TODO
 
 ## Active Tasks
-- [ ] Settings Integration - Pass user context to AI
+- [ ] **Multi-Service OAuth** - See `docs/AUTHENTICATION_PLAN.md`
+  - [ ] Phase 1: Database - Add provider field to oauth_tokens
+  - [ ] Phase 2: Google Calendar OAuth + service
+  - [ ] Phase 3: Asana OAuth + service
+  - [ ] Phase 4: Testing & polish
 
 ## Completed (2025-10-08)
 - [x] Fix Gmail OAuth malformed request error

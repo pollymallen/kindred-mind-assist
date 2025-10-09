@@ -47,13 +47,49 @@ Kindred Mind Assist - Email and task management application with AI-powered emai
 - **Auth**: OAuth 2.0 with Google
 
 ### 📋 Backlog / Next Steps
+
+#### Immediate Priority: Multi-Service OAuth (See docs/AUTHENTICATION_PLAN.md)
+**Goal**: Each user can connect their own Gmail, Calendar, and Asana accounts
+
+**Current State**:
+- ✅ Per-user architecture already in place
+- ✅ Gmail OAuth working per-user
+- ⚠️  Need to support multiple OAuth providers per user
+
+**Implementation Phases** (~2 hours total):
+1. **Phase 1: Database Foundation** (~15 min)
+   - Add `provider` field to `oauth_tokens` table
+   - Support providers: `google_gmail`, `google_calendar`, `asana`
+   - Update `tokenDb` methods to handle provider param
+
+2. **Phase 2: Google Calendar** (~30 min)
+   - Add Calendar scopes to existing Google OAuth
+   - Create `calendarService` (similar to `gmailService`)
+   - Wire into `actionExecutor.executeCalendar()`
+   - Update Settings UI to show connection status
+
+3. **Phase 3: Asana Integration** (~45 min)
+   - Setup Asana OAuth app (get client ID/secret)
+   - Add Asana Passport strategy
+   - Create Asana OAuth routes (`/auth/asana`, `/auth/asana/callback`)
+   - Create `asanaService`
+   - Wire into `actionExecutor.executeTask()`
+   - Add "Connect Asana" button to Settings
+
+4. **Phase 4: Testing & Polish** (~30 min)
+   - Multi-user isolation testing
+   - Token refresh testing
+   - Disconnect flows
+   - Error handling for missing integrations
+
+**See `docs/AUTHENTICATION_PLAN.md` for detailed implementation steps**
+
+#### Other High Priority
 1. **Settings Integration** - Pass user preferences (Business Context, Communication Preferences) to AI
 2. **Pattern Learning UI** - Surface learned patterns to user, allow manual pattern creation
-3. **Google Calendar Integration** - OAuth + calendar invites queue + actually create calendar events
-4. **Task Manager Integration** - Asana/Todoist integration to actually create tasks
-5. **Dashboard Real Data** - Wire up stats from Gmail/Calendar/Audit APIs
-6. **Error Handling** - Add error boundaries, retry logic
-7. **Tests** - Unit tests for critical paths
+3. **Dashboard Real Data** - Wire up stats from Gmail/Calendar/Audit APIs
+4. **Error Handling** - Add error boundaries, retry logic
+5. **Tests** - Unit tests for critical paths
 
 ### 🎯 Current Focus
-Multi-action UI complete (reply/forward/label work end-to-end, calendar/task show placeholders). Next: Settings integration to improve AI quality.
+Multi-action UI complete. **Next**: Multi-service OAuth architecture (Gmail + Calendar + Asana per-user). See `docs/AUTHENTICATION_PLAN.md` for implementation roadmap.
