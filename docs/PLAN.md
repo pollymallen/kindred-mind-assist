@@ -59,19 +59,23 @@ Kindred Mind Assist - Email and task management application with AI-powered emai
 - ✅ Persistent OAuth tokens (survive logout/login)
 - ✅ Logout functionality in Settings
 
-#### Phase 1: Email Flow Optimization **NEXT UP**
-**Goal**: Improve email processing speed, reliability, and user experience
+#### Phase 1: Email Flow Optimization **NEXT UP** (~3 hours)
+**Goal**: Transform email experience into fast, compact, action-oriented workflow
 
-Potential improvements:
-- **Performance**: Parallel processing of email classifications
-- **UX**: Loading states, skeleton screens, error recovery
-- **Smart Features**:
-  - Batch operations (mark all as read, skip all newsletters)
-  - Custom filtering rules in Settings
-  - Email preview/full view
-  - Search and filter in email queue
-- **Data**: Show email statistics (response time, action distribution)
-- **Settings Integration**: Use Business Context for better AI suggestions
+**See `docs/PHASE_1_EMAIL_OPTIMIZATION.md` for detailed implementation plan**
+
+**Key Features**:
+1. **Enhanced Classification** - Better detect calendar notices, newsletters, info-only emails
+2. **Compact Grid UI** - Dense Gmail-style layout, 2x more emails per screen
+3. **Simplified Actions** - Focus on 3 core actions: Reply, File, Delete
+4. **Bulk Operations** - Select multiple emails, confirm all suggested actions at once
+5. **Smart Filtering** - Filter by unread, needs reply, to file, or search
+
+**Implementation Sessions**:
+- Session 1: Enhanced Classification (45 min)
+- Session 2: Compact Grid UI (60 min)
+- Session 3: Bulk Operations (45 min)
+- Session 4: Polish & Filters (20 min)
 
 #### Phase 2: Google Calendar Integration (~30 min)
 **Goal**: Enable calendar event creation from emails
