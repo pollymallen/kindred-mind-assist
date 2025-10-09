@@ -199,12 +199,24 @@ const EmailQueue = () => {
     try {
       setSendingId(email.id);
 
-      await gmailApi.sendEmail(
-        email.from,
-        `Re: ${email.subject}`,
-        email.draft || '',
-        email.threadId
-      );
+      // Execute action with audit trail
+      const result = await actionApi.executeAction({
+        emailId: email.id,
+        emailThreadId: email.threadId,
+        emailFrom: email.from,
+        emailSubject: email.subject,
+        emailSnippet: email.snippet,
+        action: 'reply',
+        metadata: {
+          draft: email.draft || '',
+          tone: email.tone
+        },
+        aiRecommendation: email.recommendation
+      });
+
+      if (!result.success) {
+        throw new Error(result.message);
+      }
 
       // Mark as read
       await gmailApi.markAsRead(email.id);
@@ -230,8 +242,25 @@ const EmailQueue = () => {
 
   const handleSkip = async (id: string) => {
     try {
-      // Mark as read
-      await gmailApi.markAsRead(id);
+      const email = emails.find(e => e.id === id);
+      if (!email) return;
+
+      // Execute skip action with audit trail
+      const result = await actionApi.executeAction({
+        emailId: email.id,
+        emailThreadId: email.threadId,
+        emailFrom: email.from,
+        emailSubject: email.subject,
+        emailSnippet: email.snippet,
+        action: 'skip',
+        metadata: null,
+        aiRecommendation: email.recommendation
+      });
+
+      if (!result.success) {
+        throw new Error(result.message);
+      }
+
       // Remove from queue
       setEmails(emails.filter(email => email.id !== id));
 

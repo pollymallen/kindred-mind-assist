@@ -32,7 +32,7 @@ export class GmailService {
         tokenDb.upsert(userId, {
           access_token: tokens.access_token,
           refresh_token: tokens.refresh_token || tokenRecord.refresh_token,
-          expiry_date: tokens.expiry_date
+          expiry_date: tokens.expiry_date ?? undefined
         });
       }
     });

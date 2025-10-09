@@ -1,28 +1,30 @@
 # TODO
 
 ## Active Tasks
-_Awaiting next feature selection_
+- [ ] Choose next feature: Multi-action support OR Settings integration
 
 ## Completed (2025-10-08)
 - [x] Fix Gmail OAuth malformed request error
 - [x] Add `findById` to userDb for session deserialization
 - [x] Create API service layer (src/services/api.ts)
 - [x] Update EmailQueue to fetch real Gmail data
-- [x] Implement AI draft generation (placeholder)
+- [x] Implement AI draft generation with OpenAI GPT-4o-mini
 - [x] Wire up send email functionality
 - [x] Add mark as read for skip action
 - [x] Update docs structure
-- [x] Implement hybrid email classification (rule-based + AI)
+- [x] Implement hybrid email classification (rule-based + OpenAI)
 - [x] Filter emails by "needs reply" classification
 - [x] Add classification reasoning to UI
+- [x] Integrate audit trail logging into EmailQueue
+- [x] Wire actionApi.executeAction for reply/skip actions
+- [x] Fix TypeScript build errors in backend
 
 ## Backlog (Priority Order)
 
 ### High Priority
-- [ ] Integrate Claude API for AI classification and draft generation
-- [ ] Connect Settings preferences to email classification logic
-- [ ] Add email priority detection (high/medium/low)
-- [ ] Add tone suggestion (professional/friendly)
+- [ ] Complete forward/label/calendar/task action UI flows in EmailQueue
+- [ ] Connect Settings preferences to AI (pass Business Context & Communication Preferences)
+- [ ] Add pattern learning UI (show learned patterns, allow manual creation)
 - [ ] Improve error handling with retry logic
 
 ### Medium Priority

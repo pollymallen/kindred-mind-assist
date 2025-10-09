@@ -167,11 +167,11 @@ router.post('/pattern', async (req, res) => {
     // Check if pattern exists
     const existing = patternDb.findPattern(userId, patternType, patternValue);
 
-    if (existing) {
+    if (existing && typeof existing === 'object' && 'id' in existing) {
       // Update confirmation count
-      patternDb.incrementConfirmation(existing.id);
+      patternDb.incrementConfirmation(existing.id as number);
       if (autoExecute !== undefined) {
-        patternDb.setAutoExecute(existing.id, autoExecute);
+        patternDb.setAutoExecute(existing.id as number, autoExecute);
       }
       res.json({ id: existing.id, updated: true });
     } else {

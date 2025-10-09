@@ -37,7 +37,7 @@ passport.use(
           access_token: accessToken,
           refresh_token: refreshToken,
           expiry_date: Date.now() + 3600 * 1000, // 1 hour from now
-          scope: profile._json.scope
+          scope: (profile._json as any).scope || ''
         });
 
         done(null, user);
@@ -57,9 +57,9 @@ passport.serializeUser((user: any, done) => {
 passport.deserializeUser((id: number, done) => {
   try {
     const user = userDb.findById(id);
-    done(null, user);
+    done(null, user || null);
   } catch (error) {
-    done(error);
+    done(error as Error);
   }
 });
 

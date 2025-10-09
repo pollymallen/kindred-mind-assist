@@ -21,25 +21,59 @@
 - **Rationale**: serializeUser stores numeric ID, but deserializeUser was trying to look up by googleId string
 - **Status**: Active
 
-### 2025-10-08: Placeholder AI Draft Generation
-- **Context**: Need draft replies for emails but no AI service integrated yet
-- **Decision**: Create simple template-based draft generator as placeholder
-- **Rationale**: Allows testing full flow end-to-end; easy to replace with real AI later
-- **Next Step**: Integrate Claude or GPT API for real draft generation
-- **Status**: Temporary (to be replaced)
+### 2025-10-08: OpenAI GPT-4o-mini Integration
+- **Context**: Need real AI for classification and draft generation
+- **Decision**: Integrate OpenAI GPT-4o-mini for all AI features
+- **Rationale**:
+  - Fast and cheap ($0.150/1M input, $0.600/1M output tokens)
+  - JSON mode for structured outputs
+  - Reliable for email classification and drafting
+- **Implementation**:
+  - backend/src/services/ai.ts: classifyEmail, generateDraft, suggestAction
+  - All three functions use GPT-4o-mini with temperature tuning
+  - Fallback handling if API fails
+- **Status**: Active
 
 ### 2025-10-08: Hybrid Email Classification System
 - **Context**: User insight - not all emails need replies (newsletters, notifications, etc.)
 - **Decision**: Implement hybrid classification approach:
   1. Rule-based filter catches obvious non-replies (no-reply addresses, newsletters, automated notifications)
-  2. AI classifier handles gray areas (placeholder heuristic until real AI integrated)
+  2. AI classifier handles gray areas using OpenAI GPT-4o-mini
   3. Only emails classified as "needs reply" appear in queue
 - **Rationale**:
   - Rule-based is fast and free for obvious cases
   - AI handles nuanced cases that need context understanding
   - Reduces queue noise significantly
 - **Future Enhancement**: Integrate user's Settings preferences (Business Context & Communication Preferences) into classification
-- **Status**: Active (placeholder AI to be upgraded)
+- **Status**: Active
+
+### 2025-10-08: Audit Trail System
+- **Context**: Need to track AI recommendations vs actual user actions for learning
+- **Decision**: Implement comprehensive audit logging system
+- **Implementation**:
+  - Database schema: action_audit_log table with AI recommendation + actual action
+  - backend/src/services/actionExecutor.ts: Centralized action execution with automatic logging
+  - Tracks: emailId, AI action/confidence/reason, actual action, user override flag, timestamps
+  - Logs both successful and failed actions
+- **Rationale**:
+  - Enables pattern learning from user behavior
+  - Provides data for improving AI suggestions
+  - Audit trail for debugging and analytics
+  - Foundation for auto-execution of trusted patterns
+- **Status**: Active
+
+### 2025-10-08: Multi-Action Email Workflow
+- **Context**: Not all emails need replies - some need forwarding, labeling, calendar events, tasks
+- **Decision**: AI suggests 6 action types: reply, forward, label, calendar, task, skip
+- **Implementation**:
+  - backend/src/types/audit.ts: Type definitions for all action types and metadata
+  - backend/src/services/ai.ts: suggestAction returns structured recommendations
+  - backend/src/services/actionExecutor.ts: Handles execution of all action types
+  - Frontend: Dynamic action buttons based on AI recommendation
+- **Current State**:
+  - reply and skip actions fully integrated end-to-end
+  - forward/label/calendar/task have backend support but need UI implementation
+- **Status**: Active (partial)
 
 ---
 _Format for future entries:_

@@ -11,7 +11,7 @@ const dataDir = join(__dirname, '../../data');
 mkdirSync(dataDir, { recursive: true });
 
 const dbPath = process.env.DATABASE_PATH || join(dataDir, 'kindred.db');
-export const db = new Database(dbPath);
+export const db: Database.Database = new Database(dbPath);
 
 // Enable foreign keys
 db.pragma('foreign_keys = ON');
@@ -208,9 +208,9 @@ export const auditLogDb = {
     aiAction: string;
     aiConfidence: 'high' | 'medium' | 'low';
     aiReason?: string;
-    aiMetadata?: object;
+    aiMetadata?: object | null;
     actualAction: string;
-    actualMetadata?: object;
+    actualMetadata?: object | null;
     userOverrode: boolean;
     userFeedback?: string;
   }) => {
