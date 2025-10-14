@@ -75,6 +75,28 @@
   - calendar, task: UI shows AI-suggested details with placeholder messages (awaiting Calendar/Task Manager OAuth)
 - **Status**: Active
 
+### 2025-10-13: Compact Grid UI Architecture
+- **Context**: Card-based email layout was consuming too much vertical space, showing only ~5 emails per screen
+- **Decision**: Implement Gmail-style compact grid layout with table-like rows
+- **Implementation**:
+  - EmailGridRow component: Single-row layout with Date | From | Subject | AI Action columns
+  - EmailPreviewModal: Separate modal for detailed draft viewing/editing
+  - Expandable row details: Click chevron to view full email + AI analysis inline
+  - Selection checkboxes: Built-in support for bulk operations
+  - Relative date formatting: "10:30 AM", "Yesterday", "Mar 15"
+  - Email sender parsing: Extract name from "Name <email@example.com>" format
+- **Rationale**:
+  - Shows 2x more emails per screen (10-12 vs 5-6)
+  - Faster scanning with compact, table-like layout
+  - Better information density without sacrificing functionality
+  - Gmail-familiar UX for users
+  - Enables efficient keyboard navigation (future)
+- **Alternatives Considered**:
+  - Keep card layout: Rejected - too much wasted space
+  - Virtual scrolling for cards: Rejected - added complexity without solving density issue
+  - List view without expansion: Rejected - loses ability to see details without modal
+- **Status**: Active
+
 ---
 _Format for future entries:_
 ```

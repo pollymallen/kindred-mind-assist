@@ -7,6 +7,18 @@
   - [ ] Phase 3: Asana OAuth + service
   - [ ] Phase 4: Testing & polish
 
+## Completed (2025-10-13)
+- [x] Create EmailGridRow component with compact layout
+- [x] Create EmailPreviewModal for draft viewing/editing
+- [x] Add date formatting utility (formatRelativeDate)
+- [x] Add email sender parsing utility (formatEmailSender)
+- [x] Replace card layout with grid in EmailQueue
+- [x] Add selection state management for bulk operations
+- [x] Add "Select All" checkbox functionality
+- [x] Increase EmailQueue max-width to 7xl for grid display
+- [x] Add expandable row details with full email preview
+- [x] Create CLAUDE.md documentation for future Claude instances
+
 ## Completed (2025-10-08)
 - [x] Fix Gmail OAuth malformed request error
 - [x] Add `findById` to userDb for session deserialization
