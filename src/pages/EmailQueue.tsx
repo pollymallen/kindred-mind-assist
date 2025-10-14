@@ -1,16 +1,14 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Settings, ArrowLeft, Send, X, Edit2, Check, Loader2, Info, Tag, Forward, Calendar, CheckSquare } from "lucide-react";
+import { Settings, ArrowLeft, RefreshCw, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import IntegrationBanner from "@/components/IntegrationBanner";
 import EmptyState from "@/components/EmptyState";
+import EmailGridRow from "@/components/EmailGridRow";
+import EmailPreviewModal from "@/components/EmailPreviewModal";
 import { Email } from "@/data/mockData";
-import { getPriorityColor } from "@/lib/helpers";
-import { gmailApi, generateDraft, aiApi, actionApi } from "@/services/api";
+import { gmailApi, generateDraft, actionApi } from "@/services/api";
 import { classifyByRules } from "@/services/emailClassifier";
 import { useToast } from "@/hooks/use-toast";
 
@@ -19,13 +17,14 @@ const EmailQueue = () => {
   const { toast } = useToast();
   const [emails, setEmails] = useState<Email[]>([]);
   const [loading, setLoading] = useState(true);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editedDraft, setEditedDraft] = useState("");
   const [sendingId, setSendingId] = useState<string | null>(null);
 
-  // Forward action state
-  const [forwardRecipient, setForwardRecipient] = useState("");
-  const [forwardNote, setForwardNote] = useState("");
+  // Selection state for bulk operations
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  // Modal state
+  const [previewEmail, setPreviewEmail] = useState<Email | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Fetch emails on mount
   useEffect(() => {
@@ -182,56 +181,58 @@ const EmailQueue = () => {
     }
   };
 
-  const handleEdit = (id: string, draft: string) => {
-    setEditingId(id);
-    setEditedDraft(draft);
+  // Selection handlers
+  const handleSelectEmail = (id: string, selected: boolean) => {
+    const newSelected = new Set(selectedIds);
+    if (selected) {
+      newSelected.add(id);
+    } else {
+      newSelected.delete(id);
+    }
+    setSelectedIds(newSelected);
   };
 
-  const handleSaveEdit = (id: string) => {
-    setEmails(emails.map(email =>
-      email.id === id ? { ...email, draft: editedDraft } : email
-    ));
-    setEditingId(null);
-    setEditedDraft("");
+  const handleSelectAll = (selected: boolean) => {
+    if (selected) {
+      setSelectedIds(new Set(emails.map(e => e.id)));
+    } else {
+      setSelectedIds(new Set());
+    }
   };
 
-  const handleCancelEdit = () => {
-    setEditingId(null);
-    setEditedDraft("");
+  // Modal handlers
+  const handleViewDraft = (email: Email) => {
+    setPreviewEmail(email);
+    setIsModalOpen(true);
   };
 
-  const handleExecuteAction = async (email: Email, action?: string, metadata?: any) => {
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setPreviewEmail(null);
+  };
+
+  const handleExecuteAction = async (email: Email, editedDraft?: string) => {
     try {
       setSendingId(email.id);
 
-      const actionToExecute = action || email.recommendation?.action || 'reply';
+      const actionToExecute = email.recommendation?.action || 'reply';
 
       // Build metadata based on action type
-      let actionMetadata = metadata;
-      if (!actionMetadata) {
-        if (actionToExecute === 'reply') {
-          actionMetadata = {
-            draft: email.draft || '',
-            tone: email.tone
-          };
-        } else if (actionToExecute === 'forward') {
-          if (!forwardRecipient) {
-            throw new Error('Please enter a recipient email address');
-          }
-          actionMetadata = {
-            to: [forwardRecipient],
-            note: forwardNote
-          };
-        } else if (actionToExecute === 'label') {
-          const labels = email.recommendation?.suggestedLabels || [];
-          if (labels.length === 0) {
-            throw new Error('No labels to apply');
-          }
-          actionMetadata = {
-            labels,
-            removeFromInbox: true
-          };
+      let actionMetadata: any = null;
+      if (actionToExecute === 'reply') {
+        actionMetadata = {
+          draft: editedDraft || email.draft || '',
+          tone: email.tone
+        };
+      } else if (actionToExecute === 'label') {
+        const labels = email.recommendation?.suggestedLabels || [];
+        if (labels.length === 0) {
+          throw new Error('No labels to apply');
         }
+        actionMetadata = {
+          labels,
+          removeFromInbox: true
+        };
       }
 
       // Execute action with audit trail
@@ -256,10 +257,9 @@ const EmailQueue = () => {
       // Success messages based on action
       const successMessages: Record<string, string> = {
         reply: `Reply sent to ${email.from}`,
-        forward: `Email forwarded to ${forwardRecipient}`,
         label: `Labels applied: ${(actionMetadata?.labels || []).join(', ')}`,
-        calendar: 'Event details saved (Calendar integration coming soon)',
-        task: 'Task details saved (Task manager integration coming soon)'
+        delete: 'Email archived',
+        skip: 'Email marked as read'
       };
 
       toast({
@@ -267,12 +267,18 @@ const EmailQueue = () => {
         description: successMessages[actionToExecute] || 'Action completed'
       });
 
-      // Clear forward state
-      setForwardRecipient('');
-      setForwardNote('');
+      // Close modal if open
+      if (isModalOpen) {
+        handleCloseModal();
+      }
 
       // Remove from queue
       setEmails(emails.filter(e => e.id !== email.id));
+
+      // Remove from selection if selected
+      const newSelected = new Set(selectedIds);
+      newSelected.delete(email.id);
+      setSelectedIds(newSelected);
     } catch (error: any) {
       console.error('Failed to execute action:', error);
       toast({
@@ -309,6 +315,16 @@ const EmailQueue = () => {
       // Remove from queue
       setEmails(emails.filter(email => email.id !== id));
 
+      // Remove from selection if selected
+      const newSelected = new Set(selectedIds);
+      newSelected.delete(id);
+      setSelectedIds(newSelected);
+
+      // Close modal if this email is being previewed
+      if (previewEmail?.id === id) {
+        handleCloseModal();
+      }
+
       toast({
         title: "Email skipped",
         description: "Marked as read"
@@ -323,37 +339,32 @@ const EmailQueue = () => {
     }
   };
 
-  const getActionButtonConfig = (action: string) => {
-    switch (action) {
-      case 'reply':
-        return { icon: Send, label: 'Send Reply', variant: 'default' as const };
-      case 'forward':
-        return { icon: Forward, label: 'Forward', variant: 'secondary' as const };
-      case 'label':
-        return { icon: Tag, label: 'Apply Labels', variant: 'secondary' as const };
-      case 'calendar':
-        return { icon: Calendar, label: 'Add to Calendar', variant: 'secondary' as const };
-      case 'task':
-        return { icon: CheckSquare, label: 'Create Task', variant: 'secondary' as const };
-      default:
-        return { icon: Send, label: 'Take Action', variant: 'default' as const };
-    }
-  };
+  const allSelected = emails.length > 0 && selectedIds.size === emails.length;
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-4xl mx-auto p-4 md:p-6 lg:p-8">
+      <div className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
         {/* Header */}
         <div className="flex justify-between items-start mb-6">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-2">
-              Email Draft Queue
+              Email Queue
             </h1>
             <p className="text-muted-foreground">
-              {emails.length} {emails.length === 1 ? 'draft' : 'drafts'} ready for review
+              {emails.length} {emails.length === 1 ? 'email' : 'emails'} needing action
+              {selectedIds.size > 0 && ` • ${selectedIds.size} selected`}
             </p>
           </div>
           <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchEmails}
+              disabled={loading}
+            >
+              <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
             <Button
               variant="outline"
               size="icon"
@@ -379,250 +390,48 @@ const EmailQueue = () => {
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : emails.length > 0 ? (
-          <div className="space-y-6">
-            {emails.map(email => (
-              <Card key={email.id} className="overflow-hidden">
-                {/* Original Email */}
-                <div className="bg-muted p-6 border-b border-border">
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-1">From</p>
-                      <p className="font-semibold text-foreground">{email.from}</p>
-                    </div>
-                    <div className="flex gap-2 items-center">
-                      <Badge className={getPriorityColor(email.priority)}>
-                        {email.priority}
-                      </Badge>
-                      <span className="text-sm text-muted-foreground">{email.receivedAt}</span>
-                    </div>
-                  </div>
-                  <p className="font-semibold text-foreground mb-2">{email.subject}</p>
-                  <p className="text-sm text-muted-foreground mb-3">{email.snippet}</p>
+          <>
+            {/* Grid Container */}
+            <div className="border border-border rounded-lg overflow-hidden bg-card">
+              {/* Grid Header */}
+              <div className="flex items-center gap-3 px-4 py-3 bg-muted/50 border-b border-border font-medium text-sm">
+                <Checkbox
+                  checked={allSelected}
+                  onCheckedChange={handleSelectAll}
+                  className="shrink-0"
+                />
+                <div className="w-20 shrink-0">Date</div>
+                <div className="w-48 shrink-0">From</div>
+                <div className="flex-1">Subject</div>
+                <div className="w-48 shrink-0">AI Action</div>
+                <div className="w-32 shrink-0"></div>
+              </div>
 
-                  {/* AI Action Recommendation */}
-                  {email.recommendation && (
-                    <div className="mt-4 p-3 bg-primary/5 border border-primary/20 rounded-lg">
-                      <div className="flex items-center gap-2 mb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-foreground">
-                            AI Suggests:
-                          </span>
-                          <Badge variant="outline" className="capitalize">
-                            {email.recommendation.action}
-                          </Badge>
-                          <Badge
-                            variant={
-                              email.recommendation.confidence === 'high' ? 'default' :
-                              email.recommendation.confidence === 'medium' ? 'secondary' :
-                              'outline'
-                            }
-                            className="text-xs"
-                          >
-                            {email.recommendation.confidence} confidence
-                          </Badge>
-                        </div>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {email.recommendation.reason}
-                      </p>
-                      {email.recommendation.suggestedLabels && email.recommendation.suggestedLabels.length > 0 && (
-                        <div className="flex items-center gap-1 mt-2 flex-wrap">
-                          <span className="text-xs text-muted-foreground">Suggested labels:</span>
-                          {email.recommendation.suggestedLabels.map((label: string) => (
-                            <Badge key={label} variant="outline" className="text-xs">
-                              {label}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+              {/* Email Rows */}
+              {emails.map(email => (
+                <EmailGridRow
+                  key={email.id}
+                  email={email}
+                  isSelected={selectedIds.has(email.id)}
+                  onSelect={handleSelectEmail}
+                  onExecuteAction={handleExecuteAction}
+                  onSkip={handleSkip}
+                  onViewDraft={handleViewDraft}
+                  isExecuting={sendingId === email.id}
+                />
+              ))}
+            </div>
 
-                {/* Content based on action type */}
-                <div className="p-6">
-                  {email.recommendation?.action === 'reply' && email.draft && (
-                    <>
-                      <div className="flex justify-between items-center mb-3">
-                        <h3 className="font-semibold text-foreground flex items-center gap-2">
-                          AI Draft Reply
-                          {email.tone && (
-                            <Badge variant="outline" className="text-xs">
-                              {email.tone}
-                            </Badge>
-                          )}
-                        </h3>
-                        {editingId !== email.id && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleEdit(email.id, email.draft || "")}
-                          >
-                            <Edit2 className="h-4 w-4 mr-1" />
-                            Edit
-                          </Button>
-                        )}
-                      </div>
-
-                      {editingId === email.id ? (
-                        <div className="space-y-3 mb-4">
-                          <Textarea
-                            value={editedDraft}
-                            onChange={(e) => setEditedDraft(e.target.value)}
-                            className="min-h-[150px] resize-y"
-                          />
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              onClick={() => handleSaveEdit(email.id)}
-                            >
-                              <Check className="h-4 w-4 mr-1" />
-                              Save
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={handleCancelEdit}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="bg-secondary-light border border-secondary rounded-lg p-4 mb-4">
-                          <p className="text-foreground whitespace-pre-wrap">{email.draft}</p>
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  {email.recommendation?.action === 'forward' && (
-                    <div className="mb-4 space-y-3">
-                      <h3 className="font-semibold text-foreground">Forward Email</h3>
-                      <div className="space-y-2">
-                        <div>
-                          <label className="text-sm text-muted-foreground">To (email address)</label>
-                          <Input
-                            type="email"
-                            placeholder="recipient@example.com"
-                            value={forwardRecipient}
-                            onChange={(e) => setForwardRecipient(e.target.value)}
-                            className="mt-1"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-sm text-muted-foreground">Add note (optional)</label>
-                          <Textarea
-                            placeholder="FYI - thought this might be relevant..."
-                            value={forwardNote}
-                            onChange={(e) => setForwardNote(e.target.value)}
-                            className="mt-1 min-h-[80px]"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {email.recommendation?.action === 'label' && (
-                    <div className="mb-4 p-4 bg-secondary-light border border-secondary rounded-lg">
-                      <h3 className="font-semibold text-foreground mb-2">Apply Labels & Archive</h3>
-                      <p className="text-sm text-muted-foreground mb-3">
-                        This email will be labeled and removed from your inbox.
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {email.recommendation.suggestedLabels?.map((label: string) => (
-                          <Badge key={label} variant="default">
-                            <Tag className="h-3 w-3 mr-1" />
-                            {label}
-                          </Badge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {email.recommendation?.action === 'calendar' && (
-                    <div className="mb-4 p-4 bg-secondary-light border border-secondary rounded-lg">
-                      <h3 className="font-semibold text-foreground mb-2">
-                        <Calendar className="h-4 w-4 inline mr-2" />
-                        Calendar Event
-                      </h3>
-                      <p className="text-sm text-muted-foreground mb-3">
-                        This appears to be a meeting or event invitation.
-                      </p>
-                      {email.recommendation.metadata && typeof email.recommendation.metadata === 'object' && 'title' in email.recommendation.metadata && (
-                        <div className="space-y-1 text-sm">
-                          <p><strong>Title:</strong> {email.recommendation.metadata.title as string}</p>
-                          {'startTime' in email.recommendation.metadata && <p><strong>Start:</strong> {email.recommendation.metadata.startTime as string}</p>}
-                          {'location' in email.recommendation.metadata && <p><strong>Location:</strong> {email.recommendation.metadata.location as string}</p>}
-                        </div>
-                      )}
-                      <p className="text-xs text-muted-foreground mt-3 italic">
-                        Note: Google Calendar integration coming soon. This will save the event details.
-                      </p>
-                    </div>
-                  )}
-
-                  {email.recommendation?.action === 'task' && (
-                    <div className="mb-4 p-4 bg-secondary-light border border-secondary rounded-lg">
-                      <h3 className="font-semibold text-foreground mb-2">
-                        <CheckSquare className="h-4 w-4 inline mr-2" />
-                        Create Task
-                      </h3>
-                      <p className="text-sm text-muted-foreground mb-3">
-                        This email contains action items that should be tracked.
-                      </p>
-                      {email.recommendation.metadata && typeof email.recommendation.metadata === 'object' && 'title' in email.recommendation.metadata && (
-                        <div className="space-y-1 text-sm">
-                          <p><strong>Task:</strong> {email.recommendation.metadata.title as string}</p>
-                          {'description' in email.recommendation.metadata && <p className="text-muted-foreground">{email.recommendation.metadata.description as string}</p>}
-                          {'dueDate' in email.recommendation.metadata && <p><strong>Due:</strong> {email.recommendation.metadata.dueDate as string}</p>}
-                        </div>
-                      )}
-                      <p className="text-xs text-muted-foreground mt-3 italic">
-                        Note: Task manager integration (Asana, Todoist) coming soon. This will save the task details.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Action Buttons */}
-                  <div className="flex gap-3 mt-4">
-                    {email.recommendation && (() => {
-                      const config = getActionButtonConfig(email.recommendation.action);
-                      const Icon = config.icon;
-                      return (
-                        <Button
-                          className="flex-1"
-                          variant={config.variant}
-                          onClick={() => handleExecuteAction(email)}
-                          disabled={sendingId === email.id || editingId === email.id}
-                        >
-                          {sendingId === email.id ? (
-                            <>
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              Processing...
-                            </>
-                          ) : (
-                            <>
-                              <Icon className="h-4 w-4 mr-2" />
-                              {config.label}
-                            </>
-                          )}
-                        </Button>
-                      );
-                    })()}
-                    <Button
-                      variant="outline"
-                      onClick={() => handleSkip(email.id)}
-                      disabled={sendingId === email.id}
-                    >
-                      <X className="h-4 w-4 mr-2" />
-                      Skip
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
+            {/* Email Preview Modal */}
+            <EmailPreviewModal
+              email={previewEmail}
+              isOpen={isModalOpen}
+              onClose={handleCloseModal}
+              onSend={handleExecuteAction}
+              onSkip={handleSkip}
+              isSending={sendingId === previewEmail?.id}
+            />
+          </>
         ) : (
           <EmptyState
             icon={Check}
